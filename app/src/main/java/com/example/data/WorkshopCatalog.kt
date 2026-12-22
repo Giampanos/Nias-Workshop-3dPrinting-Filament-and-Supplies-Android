@@ -267,6 +267,9 @@ object WorkshopCatalog {
             .distinctBy { it.lowercase() }
     }
 
+    fun colorsForBrandAndMaterial(brand: String, material: String): List<FilamentColorOption> =
+        FilamentColorCatalog.colorsFor(brand, material)
+
     fun allFilamentBrands(extraSaved: List<String> = emptyList()): List<String> =
         (filamentCatalogByBrand.keys + extraSaved)
             .map { it.trim() }

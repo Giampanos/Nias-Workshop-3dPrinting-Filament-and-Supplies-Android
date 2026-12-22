@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AppSettings
+import com.example.data.FilamentColorOption
 import com.example.data.FilamentDiameters
 import com.example.data.FilamentEntity
 import com.example.data.LocalBackupMeta
@@ -264,6 +265,162 @@ private fun WorkshopDropdownSelector(
     }
 }
 
+@Composable
+private fun WorkshopColorDropdownSelector(
+    label: String,
+    colorName: String,
+    colorHex: String,
+    options: List<FilamentColorOption>,
+    placeholder: String,
+    onSelect: (String, String) -> Unit,
+    onCustomNameChange: (String) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val customOption = "Other (custom)..."
+    var expanded by remember { mutableStateOf(false) }
+    var useCustom by remember(options) {
+        mutableStateOf(
+            colorName.isNotBlank() && options.none { it.name.equals(colorName, ignoreCase = true) },
+        )
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = when {
+                    useCustom -> customOption
+                    colorName.isNotBlank() -> colorName
+                    else -> ""
+                },
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(label) },
+                placeholder = { Text(placeholder, color = TextMuted) },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(parseHexColor(colorHex))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = "Open $label dropdown",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                singleLine = true,
+                colors = workshopFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(testTag),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .heightIn(min = 48.dp)
+                    .clickable { expanded = true },
+            )
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .heightIn(max = 320.dp),
+            ) {
+                options.forEach { option ->
+                    val isSelected = !useCustom && colorName.equals(option.name, ignoreCase = true)
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHexColor(option.hex))
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = CircleShape,
+                                    ),
+                            )
+                        },
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = option.name,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = option.hex,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                )
+                            }
+                        },
+                        onClick = {
+                            useCustom = false
+                            expanded = false
+                            onSelect(option.name, option.hex)
+                        },
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = customOption,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = {
+                        useCustom = true
+                        expanded = false
+                        if (options.any { it.name.equals(colorName, ignoreCase = true) }) {
+                            onCustomNameChange("")
+                        }
+                    },
+                )
+            }
+        }
+        if (useCustom) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = colorName,
+                onValueChange = onCustomNameChange,
+                label = { Text("Custom $label") },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(parseHexColor(colorHex))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    )
+                },
+                singleLine = true,
+                colors = workshopFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTag}_custom"),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddEditFilamentDialog(
@@ -290,6 +447,9 @@ fun AddEditFilamentDialog(
     val materialOptions = remember(brand) {
         WorkshopCatalog.materialsForBrand(brand)
     }
+    val colorOptions = remember(brand, material) {
+        WorkshopCatalog.colorsForBrandAndMaterial(brand, material)
+    }
 
     WorkshopModalShell(
         title = if (initial == null) "Add filament spool" else "Edit filament spool",
@@ -307,8 +467,15 @@ fun AddEditFilamentDialog(
                 error = null
                 if (changed) {
                     val updatedList = WorkshopCatalog.materialsForBrand(selectedBrand)
-                    if (material.isNotBlank() && updatedList.none { it.equals(material, ignoreCase = true) }) {
-                        material = updatedList.firstOrNull().orEmpty()
+                    val nextMaterial = if (material.isNotBlank() && updatedList.none { it.equals(material, ignoreCase = true) }) {
+                        updatedList.firstOrNull().orEmpty()
+                    } else {
+                        material
+                    }
+                    material = nextMaterial
+                    val updatedColors = WorkshopCatalog.colorsForBrandAndMaterial(selectedBrand, nextMaterial)
+                    if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(colorName, ignoreCase = true) }) {
+                        colorName = ""
                     }
                 }
             },
@@ -321,28 +488,54 @@ fun AddEditFilamentDialog(
             value = material,
             options = materialOptions,
             placeholder = if (brand.isBlank()) "Select material..." else "Select $brand line...",
-            onValueChange = { material = it; error = null },
+            onValueChange = { selectedMaterial ->
+                val changed = !selectedMaterial.equals(material, ignoreCase = true)
+                material = selectedMaterial
+                error = null
+                if (changed) {
+                    val updatedColors = WorkshopCatalog.colorsForBrandAndMaterial(brand, selectedMaterial)
+                    if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(colorName, ignoreCase = true) }) {
+                        colorName = ""
+                    }
+                }
+            },
             testTag = "filament_material_dropdown",
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
-            value = colorName,
-            onValueChange = { colorName = it },
-            label = { Text("Color name *") },
-            leadingIcon = {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(parseHexColor(colorHex))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                )
-            },
-            singleLine = true,
-            colors = workshopFieldColors(),
-            modifier = Modifier.fillMaxWidth().testTag("filament_color_input"),
-        )
+        if (colorOptions.isNotEmpty()) {
+            WorkshopColorDropdownSelector(
+                label = "Color name *",
+                colorName = colorName,
+                colorHex = colorHex,
+                options = colorOptions,
+                placeholder = "Select $material color...",
+                onSelect = { name, hex ->
+                    colorName = name
+                    colorHex = hex
+                },
+                onCustomNameChange = { colorName = it },
+                testTag = "filament_color_dropdown",
+            )
+        } else {
+            OutlinedTextField(
+                value = colorName,
+                onValueChange = { colorName = it },
+                label = { Text("Color name *") },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(parseHexColor(colorHex))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    )
+                },
+                singleLine = true,
+                colors = workshopFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("filament_color_input"),
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PresetFilamentColors.forEach { swatch ->
@@ -766,6 +959,9 @@ fun AddEditShoppingItemDialog(
     }
     val materialOptions = remember(brand) { WorkshopCatalog.materialsForBrand(brand) }
     val nozzleModelOptions = remember(brand) { WorkshopCatalog.nozzleModelsForBrand(brand) }
+    val shoppingColorOptions = remember(type, brand, name) {
+        if (type == ShoppingItemType.FILAMENT) WorkshopCatalog.colorsForBrandAndMaterial(brand, name) else emptyList()
+    }
 
     WorkshopModalShell(
         title = if (initial == null) "Add shopping item" else "Edit shopping item",
@@ -797,7 +993,24 @@ fun AddEditShoppingItemDialog(
             value = brand,
             options = brandOptions,
             placeholder = if (type == ShoppingItemType.NOZZLE) "Select printer brand..." else "Select brand...",
-            onValueChange = { brand = it; error = null },
+            onValueChange = { selectedBrand ->
+                val changed = !selectedBrand.equals(brand, ignoreCase = true)
+                brand = selectedBrand
+                error = null
+                if (changed && type == ShoppingItemType.FILAMENT) {
+                    val updatedList = WorkshopCatalog.materialsForBrand(selectedBrand)
+                    val nextMaterial = if (name.isNotBlank() && updatedList.none { it.equals(name, ignoreCase = true) }) {
+                        updatedList.firstOrNull().orEmpty()
+                    } else {
+                        name
+                    }
+                    name = nextMaterial
+                    val updatedColors = WorkshopCatalog.colorsForBrandAndMaterial(selectedBrand, nextMaterial)
+                    if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(spec, ignoreCase = true) }) {
+                        spec = ""
+                    }
+                }
+            },
             testTag = "shopping_brand_dropdown",
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -809,18 +1022,53 @@ fun AddEditShoppingItemDialog(
                     value = name,
                     options = materialOptions,
                     placeholder = "Select filament line...",
-                    onValueChange = { name = it; error = null },
+                    onValueChange = { selectedMaterial ->
+                        val changed = !selectedMaterial.equals(name, ignoreCase = true)
+                        name = selectedMaterial
+                        error = null
+                        if (changed) {
+                            val updatedColors = WorkshopCatalog.colorsForBrandAndMaterial(brand, selectedMaterial)
+                            if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(spec, ignoreCase = true) }) {
+                                spec = ""
+                            }
+                        }
+                    },
                     testTag = "shopping_material_dropdown",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = spec,
-                    onValueChange = { spec = it },
-                    label = { Text("Color name") },
-                    singleLine = true,
-                    colors = workshopFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (shoppingColorOptions.isNotEmpty()) {
+                    WorkshopColorDropdownSelector(
+                        label = "Color name",
+                        colorName = spec,
+                        colorHex = colorHex,
+                        options = shoppingColorOptions,
+                        placeholder = "Select $name color...",
+                        onSelect = { pickedName, pickedHex ->
+                            spec = pickedName
+                            colorHex = pickedHex
+                        },
+                        onCustomNameChange = { spec = it },
+                        testTag = "shopping_color_dropdown",
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = spec,
+                        onValueChange = { spec = it },
+                        label = { Text("Color name") },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHexColor(colorHex))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                            )
+                        },
+                        singleLine = true,
+                        colors = workshopFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PresetFilamentColors.take(10).forEach { swatch ->

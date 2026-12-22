@@ -76,7 +76,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK
-          body: Automatically built debug APK of Nias Workshop for Android.
+          name: Latest Debug APK (v1.5.5)
+          body: Automatically built debug APK of Nias Workshop for Android v1.5.5 (full Bambu Lab printers & E3D nozzles, 44 filament brand color catalogs, full-width square launch logo).
           make_latest: true
           files: Nias-Workshop-debug.apk
