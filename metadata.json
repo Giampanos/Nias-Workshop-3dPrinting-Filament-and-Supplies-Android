@@ -1,0 +1,6 @@
+{
+  "name": "Nias Workshop",
+  "description": "Offline-first 3D printing filament, nozzle, shopping list, and usage history inventory with single-file JSON backup and CSV sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
