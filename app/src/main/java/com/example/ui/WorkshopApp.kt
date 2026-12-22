@@ -1,7 +1,5 @@
 package com.example.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -15,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -347,7 +347,7 @@ fun WorkshopApp(
             ) {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets.safeDrawing,
+                    contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                     snackbarHost = {
                         SnackbarHost(snackbarHostState) { data ->
                             Snackbar(
@@ -366,7 +366,8 @@ fun WorkshopApp(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
                             ) {
                                 IconButton(
                                     onClick = { scope.launch { drawerState.open() } },
@@ -433,6 +434,7 @@ fun WorkshopApp(
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 tonalElevation = 0.dp,
+                                windowInsets = WindowInsets(0, 0, 0, 0),
                             ) {
                                 val primaryTabs = listOf(
                                     NavDestination.FILAMENT,
