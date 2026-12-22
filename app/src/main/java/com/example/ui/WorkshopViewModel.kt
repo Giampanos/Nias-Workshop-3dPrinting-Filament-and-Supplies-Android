@@ -22,6 +22,8 @@ import com.example.data.MonthlyUsage
 import com.example.data.NavDestination
 import com.example.data.NozzleEntity
 import com.example.data.NozzleSort
+import com.example.data.ResinEntity
+import com.example.data.ResinSort
 import com.example.data.RunOutForecast
 import com.example.data.SettingsStore
 import com.example.data.ShoppingItemEntity
@@ -48,6 +50,9 @@ data class FilterState(
     val filamentSearch: String = "",
     val filamentSort: FilamentSort = FilamentSort.BRAND_ASC,
     val filamentShow: InventoryShowFilter = InventoryShowFilter.IN_STOCK,
+    val resinSearch: String = "",
+    val resinSort: ResinSort = ResinSort.BRAND_ASC,
+    val resinShow: InventoryShowFilter = InventoryShowFilter.IN_STOCK,
     val nozzleSearch: String = "",
     val nozzleSort: NozzleSort = NozzleSort.BRAND_ASC,
     val nozzleShow: InventoryShowFilter = InventoryShowFilter.IN_STOCK,
@@ -62,6 +67,7 @@ data class WorkshopUiState(
     val destination: NavDestination = NavDestination.FILAMENT,
     val filters: FilterState = FilterState(),
     val filaments: List<FilamentEntity> = emptyList(),
+    val resins: List<ResinEntity> = emptyList(),
     val nozzles: List<NozzleEntity> = emptyList(),
     val shoppingItems: List<ShoppingItemEntity> = emptyList(),
     val historyEvents: List<HistoryEventEntity> = emptyList(),
@@ -74,6 +80,8 @@ data class WorkshopUiState(
     val totalInventoryValue: Double
         get() = filaments.sumOf {
             if (it.totalWeightG > 0.0) it.price * (it.remainingWeightG / it.totalWeightG) else 0.0
+        } + resins.sumOf {
+            if (it.totalVolumeMl > 0.0) it.price * (it.remainingVolumeMl / it.totalVolumeMl) else 0.0
         } + nozzles.sumOf { it.unitPrice * it.quantity }
 
     val totalGramsUsedLifetime: Double
@@ -161,11 +169,28 @@ data class WorkshopUiState(
     val filteredFilaments: List<FilamentEntity>
         get() = filterAndSortFilaments(filaments, filters.filamentSearch, filters.filamentSort, filters.filamentShow, settings.filamentLowStockG)
 
+    val filteredResins: List<ResinEntity>
+        get() = filterAndSortResins(resins, filters.resinSearch, filters.resinSort, filters.resinShow, settings.resinLowStockMl)
+
     val filteredNozzles: List<NozzleEntity>
         get() = filterAndSortNozzles(nozzles, filters.nozzleSearch, filters.nozzleSort, filters.nozzleShow, settings.nozzleLowStockQty)
 
     val filteredOverviewFilaments: List<FilamentEntity>
         get() = filterAndSortFilaments(filaments, filters.overviewSearch, filters.overviewSort, filters.overviewShow, settings.filamentLowStockG)
+
+    val filteredOverviewResins: List<ResinEntity>
+        get() {
+            val mappedSort = when (filters.overviewSort) {
+                FilamentSort.BRAND_DESC -> ResinSort.BRAND_DESC
+                FilamentSort.MATERIAL_ASC -> ResinSort.TYPE_ASC
+                FilamentSort.REMAINING_ASC -> ResinSort.REMAINING_ASC
+                FilamentSort.REMAINING_DESC -> ResinSort.REMAINING_DESC
+                FilamentSort.PRICE_DESC -> ResinSort.PRICE_DESC
+                FilamentSort.UPDATED_DESC -> ResinSort.UPDATED_DESC
+                else -> ResinSort.BRAND_ASC
+            }
+            return filterAndSortResins(resins, filters.overviewSearch, mappedSort, filters.overviewShow, settings.resinLowStockMl)
+        }
 
     val filteredOverviewNozzles: List<NozzleEntity>
         get() {
@@ -229,6 +254,42 @@ data class WorkshopUiState(
             FilamentSort.REMAINING_DESC -> filtered.sortedByDescending { it.remainingWeightG }
             FilamentSort.PRICE_DESC -> filtered.sortedByDescending { it.price }
             FilamentSort.UPDATED_DESC -> filtered.sortedByDescending { it.updatedAtMillis }
+        }
+    }
+
+    private fun filterAndSortResins(
+        source: List<ResinEntity>,
+        search: String,
+        sort: ResinSort,
+        show: InventoryShowFilter,
+        defaultThreshold: Double,
+    ): List<ResinEntity> {
+        val q = search.trim().lowercase()
+        val filtered = source.filter { r ->
+            val threshold = r.lowStockThresholdMl ?: defaultThreshold
+            val matchesShow = when (show) {
+                InventoryShowFilter.IN_STOCK -> r.remainingVolumeMl > 0.0
+                InventoryShowFilter.LOW_STOCK -> r.remainingVolumeMl in 0.01..threshold
+                InventoryShowFilter.OUT_OF_STOCK -> r.remainingVolumeMl <= 0.0
+                InventoryShowFilter.ALL -> true
+            }
+            val matchesQuery = q.isEmpty() ||
+                r.brand.lowercase().contains(q) ||
+                r.resinType.lowercase().contains(q) ||
+                r.colorName.lowercase().contains(q) ||
+                "${r.wavelengthNm}".contains(q) ||
+                r.location.lowercase().contains(q) ||
+                r.notes.lowercase().contains(q)
+            matchesShow && matchesQuery
+        }
+        return when (sort) {
+            ResinSort.BRAND_ASC -> filtered.sortedWith(compareBy({ it.brand.lowercase() }, { it.resinType.lowercase() }, { it.colorName.lowercase() }))
+            ResinSort.BRAND_DESC -> filtered.sortedByDescending { it.brand.lowercase() }
+            ResinSort.TYPE_ASC -> filtered.sortedWith(compareBy({ it.resinType.lowercase() }, { it.brand.lowercase() }))
+            ResinSort.REMAINING_ASC -> filtered.sortedBy { it.remainingVolumeMl }
+            ResinSort.REMAINING_DESC -> filtered.sortedByDescending { it.remainingVolumeMl }
+            ResinSort.PRICE_DESC -> filtered.sortedByDescending { it.price }
+            ResinSort.UPDATED_DESC -> filtered.sortedByDescending { it.updatedAtMillis }
         }
     }
 
@@ -297,36 +358,44 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             destinationFlow,
             filtersFlow,
             repository.filaments,
+            repository.resins,
             repository.nozzles,
-            repository.shoppingItems,
-        ) { dest, filters, filaments, nozzles, shopping ->
-            Triple(dest to filters, filaments to nozzles, shopping)
+        ) { dest, filters, filaments, resins, nozzles ->
+            listOf(dest, filters, filaments, resins, nozzles)
         },
         combine(
+            repository.shoppingItems,
             repository.historyEvents,
             repository.settings,
             localBackupsFlow,
             undoStack,
-            updateCheckFlow,
-        ) { history, settings, backups, undo, updateState ->
-            listOf(history, settings, backups, undo, updateState)
+        ) { shopping, history, settings, backups, undo ->
+            listOf(shopping, history, settings, backups, undo)
         },
-    ) { first, second ->
-        val (dest, filters) = first.first
-        val (filaments, nozzles) = first.second
-        val shopping = first.third
+        updateCheckFlow,
+    ) { first, second, updateState ->
+        val dest = first[0] as NavDestination
+        val filters = first[1] as FilterState
         @Suppress("UNCHECKED_CAST")
-        val history = second[0] as List<HistoryEventEntity>
-        val settings = second[1] as AppSettings
+        val filaments = first[2] as List<FilamentEntity>
         @Suppress("UNCHECKED_CAST")
-        val backups = second[2] as List<LocalBackupMeta>
+        val resins = first[3] as List<ResinEntity>
         @Suppress("UNCHECKED_CAST")
-        val undo = second[3] as List<InventorySnapshot>
-        val updateState = second[4] as UpdateCheckState
+        val nozzles = first[4] as List<NozzleEntity>
+        @Suppress("UNCHECKED_CAST")
+        val shopping = second[0] as List<ShoppingItemEntity>
+        @Suppress("UNCHECKED_CAST")
+        val history = second[1] as List<HistoryEventEntity>
+        val settings = second[2] as AppSettings
+        @Suppress("UNCHECKED_CAST")
+        val backups = second[3] as List<LocalBackupMeta>
+        @Suppress("UNCHECKED_CAST")
+        val undo = second[4] as List<InventorySnapshot>
         WorkshopUiState(
             destination = dest,
             filters = filters,
             filaments = filaments,
+            resins = resins,
             nozzles = nozzles,
             shoppingItems = shopping,
             historyEvents = history,
@@ -418,6 +487,56 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
                 ),
             )
             emit("Added ${item.brand} ${item.material} to shopping list.")
+        }
+    }
+
+    // Resin CRUD
+    fun saveResin(item: ResinEntity) {
+        val isNew = item.id == 0L
+        viewModelScope.launch {
+            pushUndo(if (isNew) "Add ${item.brand} ${item.resinType}" else "Edit ${item.brand} ${item.resinType}")
+            repository.saveResin(item, isNew)
+            refreshLocalBackups()
+            emit(if (isNew) "Added resin bottle to inventory." else "Updated resin bottle.")
+        }
+    }
+
+    fun deleteResin(item: ResinEntity) {
+        viewModelScope.launch {
+            pushUndo("Delete ${item.brand} ${item.resinType}")
+            repository.deleteResin(item)
+            refreshLocalBackups()
+            emit("Removed resin bottle from inventory.")
+        }
+    }
+
+    fun logResinUsage(item: ResinEntity, ml: Double, note: String) {
+        if (ml <= 0.0) return
+        viewModelScope.launch {
+            pushUndo("Use ${WorkshopFormat.ml(ml)} of ${item.brand}")
+            repository.logResinUsage(item, ml, note)
+            refreshLocalBackups()
+            emit("Logged ${WorkshopFormat.ml(ml)} used.")
+        }
+    }
+
+    fun addResinToShopping(item: ResinEntity) {
+        viewModelScope.launch {
+            pushUndo("Add ${item.brand} resin to shopping list")
+            repository.saveShoppingItem(
+                ShoppingItemEntity(
+                    itemType = ShoppingItemType.RESIN,
+                    brand = item.brand,
+                    name = item.resinType,
+                    spec = item.colorName,
+                    colorHex = item.colorHex,
+                    weightG = item.totalVolumeMl,
+                    quantity = 1,
+                    estimatedUnitPrice = item.price,
+                    notes = "Reorder resin (${item.wavelengthNm} nm)",
+                ),
+            )
+            emit("Added ${item.brand} ${item.resinType} to shopping list.")
         }
     }
 
@@ -542,9 +661,9 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val content = when (action) {
                 PendingExportAction.ExportBackupJson -> repository.buildBackupJson()
-                PendingExportAction.ExportInventoryCsv -> syncManager.exportInventoryCsv(state.filaments, state.nozzles)
+                PendingExportAction.ExportInventoryCsv -> syncManager.exportInventoryCsv(state.filaments, state.nozzles, state.resins)
                 PendingExportAction.ExportCsvTemplate -> syncManager.csvTemplate()
-                PendingExportAction.ExportReadableList -> syncManager.formatReadableList(state.filaments, state.nozzles, state.settings.currencySymbol)
+                PendingExportAction.ExportReadableList -> syncManager.formatReadableList(state.filaments, state.nozzles, state.settings.currencySymbol, state.resins)
                 PendingExportAction.ExportShoppingCsv -> syncManager.exportShoppingCsv(state.shoppingItems)
                 PendingExportAction.ExportHistoryCsv -> syncManager.exportHistoryCsv(state.historyEvents)
             }

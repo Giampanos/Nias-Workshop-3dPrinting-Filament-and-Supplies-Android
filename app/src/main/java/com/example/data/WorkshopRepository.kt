@@ -14,6 +14,7 @@ class WorkshopRepository(
     private val syncManager: BackupSyncManager = BackupSyncManager(),
 ) {
     val filaments: Flow<List<FilamentEntity>> = dao.observeFilaments()
+    val resins: Flow<List<ResinEntity>> = dao.observeResins()
     val nozzles: Flow<List<NozzleEntity>> = dao.observeNozzles()
     val shoppingItems: Flow<List<ShoppingItemEntity>> = dao.observeShoppingItems()
     val historyEvents: Flow<List<HistoryEventEntity>> = dao.observeHistoryEvents()
@@ -26,6 +27,7 @@ class WorkshopRepository(
         label = label,
         timestampMillis = System.currentTimeMillis(),
         filaments = dao.getAllFilaments(),
+        resins = dao.getAllResins(),
         nozzles = dao.getAllNozzles(),
         shoppingItems = dao.getAllShoppingItems(),
         historyEvents = dao.getAllHistoryEvents(),
@@ -34,6 +36,7 @@ class WorkshopRepository(
     suspend fun restoreSnapshot(snapshot: InventorySnapshot) {
         dao.replaceAll(
             filaments = snapshot.filaments,
+            resins = snapshot.resins,
             nozzles = snapshot.nozzles,
             shoppingItems = snapshot.shoppingItems,
             historyEvents = snapshot.historyEvents,
@@ -95,6 +98,66 @@ class WorkshopRepository(
                     filamentId = item.id,
                     gramsDelta = 0.0,
                     note = "Spool finished",
+                ),
+            )
+        }
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+    }
+
+    suspend fun saveResin(item: ResinEntity, isNew: Boolean): Long {
+        val now = System.currentTimeMillis()
+        val id = dao.insertResin(item.copy(updatedAtMillis = now))
+        if (isNew && item.price > 0.0) {
+            addHistory(
+                HistoryEventEntity(
+                    timestampMillis = now,
+                    eventType = HistoryEventType.PURCHASE,
+                    brand = item.brand,
+                    itemLabel = "${item.brand} ${item.resinType} (${item.colorName})",
+                    resinId = id,
+                    mlDelta = item.totalVolumeMl,
+                    spendAmount = item.price,
+                    note = "Added new resin bottle",
+                ),
+            )
+        }
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+        return id
+    }
+
+    suspend fun deleteResin(item: ResinEntity) {
+        dao.deleteResin(item)
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+    }
+
+    suspend fun logResinUsage(item: ResinEntity, mlUsed: Double, note: String) {
+        val now = System.currentTimeMillis()
+        val actualUsed = mlUsed.coerceIn(0.0, item.remainingVolumeMl)
+        val newRemaining = (item.remainingVolumeMl - actualUsed).coerceAtLeast(0.0)
+        dao.updateResin(item.copy(remainingVolumeMl = newRemaining, updatedAtMillis = now))
+        addHistory(
+            HistoryEventEntity(
+                timestampMillis = now,
+                eventType = HistoryEventType.RESIN,
+                brand = item.brand,
+                itemLabel = "${item.brand} ${item.resinType} (${item.colorName})",
+                resinId = item.id,
+                mlDelta = -actualUsed,
+                note = note.ifBlank { "Logged resin usage" },
+            ),
+        )
+        if (newRemaining <= 0.0 && item.remainingVolumeMl > 0.0) {
+            addHistory(
+                HistoryEventEntity(
+                    timestampMillis = now + 1,
+                    eventType = HistoryEventType.FINISHED,
+                    brand = item.brand,
+                    itemLabel = "${item.brand} ${item.resinType} (${item.colorName})",
+                    resinId = item.id,
+                    note = "Resin bottle finished",
                 ),
             )
         }
@@ -197,6 +260,38 @@ class WorkshopRepository(
                 }
             }
 
+            ShoppingItemType.RESIN -> {
+                repeat(item.quantity.coerceAtLeast(1)) {
+                    val rId = dao.insertResin(
+                        ResinEntity(
+                            brand = item.brand,
+                            resinType = item.name,
+                            colorName = item.spec.ifBlank { "Grey" },
+                            colorHex = item.colorHex,
+                            wavelengthNm = ResinCatalog.defaultWavelengthForBrand(item.brand, item.name),
+                            totalVolumeMl = item.weightG,
+                            remainingVolumeMl = item.weightG,
+                            price = item.estimatedUnitPrice,
+                            purchaseDate = WorkshopFormat.dateShort(now),
+                            notes = item.notes,
+                            updatedAtMillis = now,
+                        ),
+                    )
+                    addHistory(
+                        HistoryEventEntity(
+                            timestampMillis = now,
+                            eventType = HistoryEventType.PURCHASE,
+                            brand = item.brand,
+                            itemLabel = "${item.brand} ${item.name} (${item.spec.ifBlank { "Grey" }})",
+                            resinId = rId,
+                            mlDelta = item.weightG,
+                            spendAmount = item.estimatedUnitPrice,
+                            note = "Purchased resin from shopping list",
+                        ),
+                    )
+                }
+            }
+
             ShoppingItemType.NOZZLE -> {
                 dao.insertNozzle(
                     NozzleEntity(
@@ -243,6 +338,7 @@ class WorkshopRepository(
         val settings = settingsStore.getSettings()
         val existing = dao.getAllShoppingItems().filterNot { it.purchased }
         val filaments = dao.getAllFilaments()
+        val resins = dao.getAllResins()
         val nozzles = dao.getAllNozzles()
         var added = 0
 
@@ -268,6 +364,34 @@ class WorkshopRepository(
                             quantity = 1,
                             estimatedUnitPrice = f.price,
                             notes = "Auto-added (low stock: ${WorkshopFormat.grams(f.remainingWeightG)})",
+                        ),
+                    )
+                    added++
+                }
+            }
+        }
+
+        resins.forEach { r ->
+            val threshold = r.lowStockThresholdMl ?: settings.resinLowStockMl
+            if (r.remainingVolumeMl <= threshold) {
+                val alreadyListed = existing.any {
+                    it.itemType == ShoppingItemType.RESIN &&
+                        it.brand.equals(r.brand, true) &&
+                        it.name.equals(r.resinType, true) &&
+                        it.spec.equals(r.colorName, true)
+                }
+                if (!alreadyListed) {
+                    dao.insertShoppingItem(
+                        ShoppingItemEntity(
+                            itemType = ShoppingItemType.RESIN,
+                            brand = r.brand,
+                            name = r.resinType,
+                            spec = r.colorName,
+                            colorHex = r.colorHex,
+                            weightG = r.totalVolumeMl,
+                            quantity = 1,
+                            estimatedUnitPrice = r.price,
+                            notes = "Auto-added (low stock: ${WorkshopFormat.ml(r.remainingVolumeMl)})",
                         ),
                     )
                     added++
@@ -315,11 +439,12 @@ class WorkshopRepository(
 
     suspend fun buildBackupJson(): String {
         val backup = WorkshopBackup(
-            schemaVersion = 1,
+            schemaVersion = 2,
             appVersion = UpdateChecker.CURRENT_VERSION,
             platform = "android",
             exportedAtMillis = System.currentTimeMillis(),
             filaments = dao.getAllFilaments(),
+            resins = dao.getAllResins(),
             nozzles = dao.getAllNozzles(),
             shoppingItems = dao.getAllShoppingItems(),
             historyEvents = dao.getAllHistoryEvents(),
@@ -334,6 +459,7 @@ class WorkshopRepository(
         saveLocalAutoBackup("pre_import")
         dao.replaceAll(
             filaments = backup.filaments,
+            resins = backup.resins,
             nozzles = backup.nozzles,
             shoppingItems = backup.shoppingItems,
             historyEvents = backup.historyEvents,
@@ -349,19 +475,20 @@ class WorkshopRepository(
                 ),
             )
         }
-        Result.success(backup.filaments.size + backup.nozzles.size + backup.shoppingItems.size)
+        Result.success(backup.filaments.size + backup.resins.size + backup.nozzles.size + backup.shoppingItems.size)
     }
 
     suspend fun importCsv(csv: String): Result<Int> = withContext(Dispatchers.IO) {
-        val (filaments, nozzles) = syncManager.parseInventoryCsv(csv)
-        if (filaments.isEmpty() && nozzles.isEmpty()) {
-            return@withContext Result.failure(IllegalArgumentException("No valid FILAMENT or NOZZLE rows found in CSV."))
+        val (filaments, resins, nozzles) = syncManager.parseInventoryCsv(csv)
+        if (filaments.isEmpty() && resins.isEmpty() && nozzles.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("No valid FILAMENT, RESIN, or NOZZLE rows found in CSV."))
         }
         if (filaments.isNotEmpty()) dao.insertFilaments(filaments)
+        if (resins.isNotEmpty()) dao.insertResins(resins)
         if (nozzles.isNotEmpty()) dao.insertNozzles(nozzles)
         saveLocalAutoBackup("pre_csv")
         maybeAutoSync()
-        Result.success(filaments.size + nozzles.size)
+        Result.success(filaments.size + resins.size + nozzles.size)
     }
 
     suspend fun saveLocalAutoBackup(prefix: String): File? = withContext(Dispatchers.IO) {
@@ -386,7 +513,7 @@ class WorkshopRepository(
             ?.map { f ->
                 val count = runCatching {
                     syncManager.decodeBackup(f.readText())?.let { b ->
-                        b.filaments.size + b.nozzles.size + b.shoppingItems.size
+                        b.filaments.size + b.resins.size + b.nozzles.size + b.shoppingItems.size
                     } ?: 0
                 }.getOrDefault(0)
                 LocalBackupMeta(

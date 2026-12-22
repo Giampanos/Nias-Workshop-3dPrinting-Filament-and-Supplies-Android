@@ -82,7 +82,7 @@ fun FilamentScreen(
     ) {
         item {
             ScreenHeaderBlock(
-                title = "Filament inventory",
+                title = "Filament Inventory",
                 subtitle = "Track spools, remaining grams, low-stock levels, and projected run-out dates.",
             )
             Spacer(modifier = Modifier.height(18.dp))

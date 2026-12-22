@@ -18,8 +18,10 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val filamentLowStockG = doublePreferencesKey("filament_low_stock_g")
+        val resinLowStockMl = doublePreferencesKey("resin_low_stock_ml")
         val nozzleLowStockQty = intPreferencesKey("nozzle_low_stock_qty")
         val defaultSpoolWeightG = doublePreferencesKey("default_spool_weight_g")
+        val defaultBottleVolumeMl = doublePreferencesKey("default_bottle_volume_ml")
         val currencySymbol = stringPreferencesKey("currency_symbol")
         val checkUpdatesOnStart = booleanPreferencesKey("check_updates_on_start")
         val autoSyncToFile = booleanPreferencesKey("auto_sync_to_file")
@@ -31,8 +33,10 @@ class SettingsStore(private val context: Context) {
     val settingsFlow: Flow<AppSettings> = context.workshopDataStore.data.map { prefs ->
         AppSettings(
             filamentLowStockG = prefs[Keys.filamentLowStockG] ?: 200.0,
+            resinLowStockMl = prefs[Keys.resinLowStockMl] ?: 200.0,
             nozzleLowStockQty = prefs[Keys.nozzleLowStockQty] ?: 2,
             defaultSpoolWeightG = prefs[Keys.defaultSpoolWeightG] ?: 1000.0,
+            defaultBottleVolumeMl = prefs[Keys.defaultBottleVolumeMl] ?: 1000.0,
             currencySymbol = prefs[Keys.currencySymbol] ?: "",
             checkUpdatesOnStart = prefs[Keys.checkUpdatesOnStart] ?: true,
             autoSyncToFile = prefs[Keys.autoSyncToFile] ?: false,
@@ -47,8 +51,10 @@ class SettingsStore(private val context: Context) {
     suspend fun updateSettings(settings: AppSettings) {
         context.workshopDataStore.edit { prefs ->
             prefs[Keys.filamentLowStockG] = settings.filamentLowStockG
+            prefs[Keys.resinLowStockMl] = settings.resinLowStockMl
             prefs[Keys.nozzleLowStockQty] = settings.nozzleLowStockQty
             prefs[Keys.defaultSpoolWeightG] = settings.defaultSpoolWeightG
+            prefs[Keys.defaultBottleVolumeMl] = settings.defaultBottleVolumeMl
             prefs[Keys.currencySymbol] = settings.currencySymbol
             prefs[Keys.checkUpdatesOnStart] = settings.checkUpdatesOnStart
             prefs[Keys.autoSyncToFile] = settings.autoSyncToFile

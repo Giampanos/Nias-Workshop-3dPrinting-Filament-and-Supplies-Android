@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -75,6 +76,7 @@ import com.example.ui.theme.TextMuted
 
 fun navIcon(destination: NavDestination): ImageVector = when (destination) {
     NavDestination.FILAMENT -> Icons.Outlined.Diamond
+    NavDestination.RESIN -> Icons.Outlined.WaterDrop
     NavDestination.NOZZLES -> Icons.Outlined.GridView
     NavDestination.OVERVIEW -> Icons.Outlined.ViewList
     NavDestination.SHOPPING -> Icons.Outlined.ShoppingBag

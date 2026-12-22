@@ -14,6 +14,7 @@ import com.example.data.FilamentEntity
 import com.example.data.FilamentSort
 import com.example.data.InventoryShowFilter
 import com.example.data.NozzleEntity
+import com.example.data.ResinEntity
 import com.example.ui.WorkshopUiState
 import com.example.ui.components.EmptyInventoryText
 import com.example.ui.components.FilterToolbar
@@ -30,6 +31,10 @@ fun OverviewScreen(
     onEditFilament: (FilamentEntity) -> Unit,
     onAddFilamentToShopping: (FilamentEntity) -> Unit,
     onDeleteFilament: (FilamentEntity) -> Unit,
+    onLogResinUsage: (ResinEntity) -> Unit,
+    onEditResin: (ResinEntity) -> Unit,
+    onAddResinToShopping: (ResinEntity) -> Unit,
+    onDeleteResin: (ResinEntity) -> Unit,
     onStepNozzleQty: (NozzleEntity, Int) -> Unit,
     onEditNozzle: (NozzleEntity) -> Unit,
     onAddNozzleToShopping: (NozzleEntity) -> Unit,
@@ -37,6 +42,7 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val filaments = state.filteredOverviewFilaments
+    val resins = state.filteredOverviewResins
     val nozzles = state.filteredOverviewNozzles
     val forecastMap = state.runOutForecasts.associateBy { it.filament.id }
 
@@ -47,8 +53,8 @@ fun OverviewScreen(
     ) {
         item {
             ScreenHeaderBlock(
-                title = "Inventory overview",
-                subtitle = "Every spool and nozzle at a glance.",
+                title = "Inventory Overview",
+                subtitle = "Every spool, resin bottle, and nozzle at a glance.",
             )
             Spacer(modifier = Modifier.height(18.dp))
             FilterToolbar(
@@ -78,6 +84,27 @@ fun OverviewScreen(
                     onEdit = { onEditFilament(filament) },
                     onAddToShopping = { onAddFilamentToShopping(filament) },
                     onDelete = { onDeleteFilament(filament) },
+                )
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(10.dp))
+            SectionEyebrow(title = "RESIN", count = resins.size)
+        }
+
+        if (resins.isEmpty()) {
+            item { EmptyInventoryText("No resin in inventory") }
+        } else {
+            items(resins, key = { "ov_r_${it.id}" }) { resin ->
+                ResinItemCard(
+                    resin = resin,
+                    defaultLowThresholdMl = state.settings.resinLowStockMl,
+                    currencySymbol = state.settings.currencySymbol,
+                    onLogUsage = { onLogResinUsage(resin) },
+                    onEdit = { onEditResin(resin) },
+                    onAddToShopping = { onAddResinToShopping(resin) },
+                    onDelete = { onDeleteResin(resin) },
                 )
             }
         }

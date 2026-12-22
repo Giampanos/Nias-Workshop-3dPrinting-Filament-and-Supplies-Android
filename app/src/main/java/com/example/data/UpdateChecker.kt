@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.5.5"
+    const val CURRENT_VERSION = "1.6.0"
     const val REPO_URL = "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies/releases/latest"

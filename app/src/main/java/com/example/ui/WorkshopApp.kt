@@ -64,14 +64,18 @@ import com.example.R
 import com.example.data.FilamentEntity
 import com.example.data.NavDestination
 import com.example.data.NozzleEntity
+import com.example.data.ResinCatalog
+import com.example.data.ResinEntity
 import com.example.data.ShoppingItemEntity
 import com.example.data.WorkshopCatalog
 import com.example.ui.components.AddEditFilamentDialog
 import com.example.ui.components.AddEditNozzleDialog
+import com.example.ui.components.AddEditResinDialog
 import com.example.ui.components.AddEditShoppingItemDialog
 import com.example.ui.components.BackupsSyncDialog
 import com.example.ui.components.BrandLogoMark
 import com.example.ui.components.ConfirmDialog
+import com.example.ui.components.LogResinUsageDialog
 import com.example.ui.components.LogUsageDialog
 import com.example.ui.components.SettingsDialog
 import com.example.ui.components.StatusFooterBar
@@ -82,6 +86,7 @@ import com.example.ui.screens.FilamentScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.NozzlesScreen
 import com.example.ui.screens.OverviewScreen
+import com.example.ui.screens.ResinScreen
 import com.example.ui.screens.ShoppingListScreen
 import com.example.ui.theme.MintContainer
 import kotlinx.coroutines.launch
@@ -100,6 +105,10 @@ fun WorkshopApp(
     var showFilamentDialog by remember { mutableStateOf(false) }
     var editingFilament by remember { mutableStateOf<FilamentEntity?>(null) }
     var usageFilament by remember { mutableStateOf<FilamentEntity?>(null) }
+
+    var showResinDialog by remember { mutableStateOf(false) }
+    var editingResin by remember { mutableStateOf<ResinEntity?>(null) }
+    var usageResin by remember { mutableStateOf<ResinEntity?>(null) }
 
     var showNozzleDialog by remember { mutableStateOf(false) }
     var editingNozzle by remember { mutableStateOf<NozzleEntity?>(null) }
@@ -185,6 +194,25 @@ fun WorkshopApp(
                 modifier = contentModifier,
             )
 
+            NavDestination.RESIN -> ResinScreen(
+                state = state,
+                onSearchChange = { q -> viewModel.updateFilters { it.copy(resinSearch = q) } },
+                onSortChange = { s -> viewModel.updateFilters { it.copy(resinSort = s) } },
+                onShowChange = { sh -> viewModel.updateFilters { it.copy(resinShow = sh) } },
+                onAddClick = {
+                    editingResin = null
+                    showResinDialog = true
+                },
+                onEditClick = { r ->
+                    editingResin = r
+                    showResinDialog = true
+                },
+                onLogUsageClick = { r -> usageResin = r },
+                onAddToShoppingClick = { r -> viewModel.addResinToShopping(r) },
+                onDeleteClick = { r -> viewModel.deleteResin(r) },
+                modifier = contentModifier,
+            )
+
             NavDestination.NOZZLES -> NozzlesScreen(
                 state = state,
                 onSearchChange = { q -> viewModel.updateFilters { it.copy(nozzleSearch = q) } },
@@ -213,6 +241,10 @@ fun WorkshopApp(
                 onEditFilament = { editingFilament = it; showFilamentDialog = true },
                 onAddFilamentToShopping = { viewModel.addFilamentToShopping(it) },
                 onDeleteFilament = { viewModel.deleteFilament(it) },
+                onLogResinUsage = { usageResin = it },
+                onEditResin = { editingResin = it; showResinDialog = true },
+                onAddResinToShopping = { viewModel.addResinToShopping(it) },
+                onDeleteResin = { viewModel.deleteResin(it) },
                 onStepNozzleQty = { n, d -> viewModel.stepNozzleQuantity(n, d) },
                 onEditNozzle = { editingNozzle = it; showNozzleDialog = true },
                 onAddNozzleToShopping = { viewModel.addNozzleToShopping(it) },
@@ -438,10 +470,10 @@ fun WorkshopApp(
                             ) {
                                 val primaryTabs = listOf(
                                     NavDestination.FILAMENT,
+                                    NavDestination.RESIN,
                                     NavDestination.NOZZLES,
                                     NavDestination.OVERVIEW,
                                     NavDestination.SHOPPING,
-                                    NavDestination.HISTORY,
                                 )
                                 primaryTabs.forEach { dest ->
                                     val selected = state.destination == dest
@@ -496,6 +528,12 @@ fun WorkshopApp(
                 state.shoppingItems.filter { it.itemType == "FILAMENT" }.map { it.brand },
         )
     }
+    val resinBrands = remember(state.resins, state.shoppingItems) {
+        ResinCatalog.allResinBrands(
+            state.resins.map { it.brand } +
+                state.shoppingItems.filter { it.itemType == "RESIN" }.map { it.brand },
+        )
+    }
     val printerBrands = remember(state.nozzles, state.shoppingItems) {
         WorkshopCatalog.allPrinterBrands(
             state.nozzles.map { it.printerBrand } +
@@ -522,6 +560,24 @@ fun WorkshopApp(
         )
     }
 
+    if (showResinDialog) {
+        AddEditResinDialog(
+            initial = editingResin,
+            availableBrands = resinBrands,
+            defaultBottleVolumeMl = state.settings.defaultBottleVolumeMl,
+            onSave = { viewModel.saveResin(it) },
+            onDismiss = { showResinDialog = false },
+        )
+    }
+
+    usageResin?.let { target ->
+        LogResinUsageDialog(
+            resin = target,
+            onLog = { ml, note -> viewModel.logResinUsage(target, ml, note) },
+            onDismiss = { usageResin = null },
+        )
+    }
+
     if (showNozzleDialog) {
         AddEditNozzleDialog(
             initial = editingNozzle,
@@ -535,8 +591,10 @@ fun WorkshopApp(
         AddEditShoppingItemDialog(
             initial = editingShopping,
             filamentBrands = filamentBrands,
+            resinBrands = resinBrands,
             printerBrands = printerBrands,
             defaultSpoolWeightG = state.settings.defaultSpoolWeightG,
+            defaultBottleVolumeMl = state.settings.defaultBottleVolumeMl,
             onSave = { viewModel.saveShoppingItem(it) },
             onDismiss = { showShoppingDialog = false },
         )

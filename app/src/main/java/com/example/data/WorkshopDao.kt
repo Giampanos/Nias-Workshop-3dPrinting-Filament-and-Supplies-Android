@@ -34,6 +34,28 @@ interface WorkshopDao {
     @Query("DELETE FROM filaments")
     suspend fun clearFilaments()
 
+    // Resins
+    @Query("SELECT * FROM resins ORDER BY brand COLLATE NOCASE ASC, resinType COLLATE NOCASE ASC")
+    fun observeResins(): Flow<List<ResinEntity>>
+
+    @Query("SELECT * FROM resins")
+    suspend fun getAllResins(): List<ResinEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertResin(item: ResinEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertResins(items: List<ResinEntity>)
+
+    @Update
+    suspend fun updateResin(item: ResinEntity)
+
+    @Delete
+    suspend fun deleteResin(item: ResinEntity)
+
+    @Query("DELETE FROM resins")
+    suspend fun clearResins()
+
     // Nozzles
     @Query("SELECT * FROM nozzles ORDER BY printerBrand COLLATE NOCASE ASC, diameterMm ASC")
     fun observeNozzles(): Flow<List<NozzleEntity>>
@@ -100,15 +122,18 @@ interface WorkshopDao {
     @Transaction
     suspend fun replaceAll(
         filaments: List<FilamentEntity>,
+        resins: List<ResinEntity>,
         nozzles: List<NozzleEntity>,
         shoppingItems: List<ShoppingItemEntity>,
         historyEvents: List<HistoryEventEntity>,
     ) {
         clearFilaments()
+        clearResins()
         clearNozzles()
         clearShoppingItems()
         clearHistoryEvents()
         if (filaments.isNotEmpty()) insertFilaments(filaments)
+        if (resins.isNotEmpty()) insertResins(resins)
         if (nozzles.isNotEmpty()) insertNozzles(nozzles)
         if (shoppingItems.isNotEmpty()) insertShoppingItems(shoppingItems)
         if (historyEvents.isNotEmpty()) {

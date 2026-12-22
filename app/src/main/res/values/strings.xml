@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">Nias Workshop</string>
     <string name="app_full_title">Nias Workshop 3D Printing Filament &amp; Supplies</string>
-    <string name="app_version_label">v1.5.5</string>
+    <string name="app_version_label">v1.6.0</string>
     <string name="eyebrow_brand">NIAS WORKSHOP / 3D PRINTING INVENTORY</string>
     <string name="sidebar_subtitle">3D PRINTING INVENTORY</string>
     <string name="private_by_design">PRIVATE BY DESIGN</string>
     <string name="private_by_design_detail">Local inventory.\nStored in one file.</string>
-    <string name="footer_offline_note">v1.5.5 • OFFLINE BY DESIGN • YOUR DATA STAYS HERE</string>
+    <string name="footer_offline_note">v1.6.0 • OFFLINE BY DESIGN • YOUR DATA STAYS HERE</string>
     <string name="action_undo">Undo</string>
     <string name="cd_brand_logo">Nias Workshop logo</string>
     <string name="cd_open_menu">Open navigation menu</string>
@@ -17,5 +17,6 @@
     <string name="cd_decrement">Decrease quantity</string>
     <string name="cd_increment">Increase quantity</string>
     <string name="cd_log_usage">Log filament usage</string>
+    <string name="cd_log_resin_usage">Log resin usage</string>
     <string name="cd_mark_bought">Mark as bought</string>
 </resources>

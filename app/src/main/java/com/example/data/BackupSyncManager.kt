@@ -33,6 +33,14 @@ object WorkshopFormat {
         }
     }
 
+    fun ml(value: Double): String {
+        return if (value % 1.0 == 0.0) {
+            "${value.toLong()} mL"
+        } else {
+            String.format(Locale.US, "%.1f mL", value)
+        }
+    }
+
     fun mm(value: Double): String = String.format(Locale.US, "%.2f mm", value).replace(".00 mm", " mm")
 
     fun dateShort(millis: Long): String =
@@ -61,9 +69,10 @@ class BackupSyncManager {
     fun exportInventoryCsv(
         filaments: List<FilamentEntity>,
         nozzles: List<NozzleEntity>,
+        resins: List<ResinEntity> = emptyList(),
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("type,brand,material_or_system,color_or_label,color_hex,diameter_mm,total_g_or_qty,remaining_g,price,location,purchase_date,notes")
+        sb.appendLine("type,brand,material_or_system,color_or_label,color_hex,diameter_mm_or_nm,total_g_or_ml_or_qty,remaining_g_or_ml,price,location,purchase_date,notes")
         filaments.forEach { f ->
             sb.appendLine(
                 listOf(
@@ -79,6 +88,24 @@ class BackupSyncManager {
                     f.location,
                     f.purchaseDate,
                     f.notes,
+                ).joinToString(",") { escapeCsv(it) },
+            )
+        }
+        resins.forEach { r ->
+            sb.appendLine(
+                listOf(
+                    "RESIN",
+                    r.brand,
+                    r.resinType,
+                    r.colorName,
+                    r.colorHex,
+                    r.wavelengthNm.toString(),
+                    r.totalVolumeMl.toString(),
+                    r.remainingVolumeMl.toString(),
+                    r.price.toString(),
+                    r.location,
+                    r.purchaseDate,
+                    r.notes,
                 ).joinToString(",") { escapeCsv(it) },
             )
         }
@@ -105,16 +132,18 @@ class BackupSyncManager {
 
     fun csvTemplate(): String {
         return buildString {
-            appendLine("type,brand,material_or_system,color_or_label,color_hex,diameter_mm,total_g_or_qty,remaining_g,price,location,purchase_date,notes")
+            appendLine("type,brand,material_or_system,color_or_label,color_hex,diameter_mm_or_nm,total_g_or_ml_or_qty,remaining_g_or_ml,price,location,purchase_date,notes")
             appendLine("FILAMENT,Bambu Lab,PLA Basic,Jade White,#EEF2F5,1.75,1000,1000,19.99,Shelf A1,2026-12-01,Example spool row")
+            appendLine("RESIN,Elegoo,ABS-Like V3.0,Grey,#7B828A,405,1000,1000,24.99,Cabinet C1,2026-12-01,Example resin row")
             appendLine("NOZZLE,Bambu Lab,X1/P1,Hardened Steel,,0.4,4,,14.99,Drawer B2,,Example nozzle row")
         }
     }
 
-    fun parseInventoryCsv(csv: String): Pair<List<FilamentEntity>, List<NozzleEntity>> {
+    fun parseInventoryCsv(csv: String): Triple<List<FilamentEntity>, List<ResinEntity>, List<NozzleEntity>> {
         val lines = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.size <= 1) return emptyList<FilamentEntity>() to emptyList()
+        if (lines.size <= 1) return Triple(emptyList(), emptyList(), emptyList())
         val filaments = mutableListOf<FilamentEntity>()
+        val resins = mutableListOf<ResinEntity>()
         val nozzles = mutableListOf<NozzleEntity>()
         lines.drop(1).forEach { line ->
             val cols = parseCsvLine(line)
@@ -144,6 +173,29 @@ class BackupSyncManager {
                     )
                 }
 
+                "RESIN" -> {
+                    val brand = cols.getOrNull(1).orEmpty().trim()
+                    val resinType = cols.getOrNull(2).orEmpty().ifBlank { "Standard" }.trim()
+                    if (brand.isBlank()) return@forEach
+                    val total = cols.getOrNull(6)?.toDoubleOrNull() ?: 1000.0
+                    val rem = cols.getOrNull(7)?.toDoubleOrNull() ?: total
+                    resins.add(
+                        ResinEntity(
+                            brand = brand,
+                            resinType = resinType,
+                            colorName = cols.getOrNull(3).orEmpty().ifBlank { "Grey" }.trim(),
+                            colorHex = cols.getOrNull(4).orEmpty().ifBlank { "#80878F" }.trim(),
+                            wavelengthNm = cols.getOrNull(5)?.toDoubleOrNull()?.toInt() ?: 405,
+                            totalVolumeMl = total.coerceAtLeast(0.0),
+                            remainingVolumeMl = rem.coerceIn(0.0, maxOf(total, rem)),
+                            price = cols.getOrNull(8)?.toDoubleOrNull() ?: 0.0,
+                            location = cols.getOrNull(9).orEmpty().trim(),
+                            purchaseDate = cols.getOrNull(10).orEmpty().trim(),
+                            notes = cols.getOrNull(11).orEmpty().trim(),
+                        ),
+                    )
+                }
+
                 "NOZZLE" -> {
                     val brand = cols.getOrNull(1).orEmpty().trim()
                     if (brand.isBlank()) return@forEach
@@ -162,7 +214,7 @@ class BackupSyncManager {
                 }
             }
         }
-        return filaments to nozzles
+        return Triple(filaments, resins, nozzles)
     }
 
     fun exportShoppingCsv(items: List<ShoppingItemEntity>): String {
@@ -190,7 +242,7 @@ class BackupSyncManager {
 
     fun exportHistoryCsv(events: List<HistoryEventEntity>): String {
         val sb = StringBuilder()
-        sb.appendLine("timestamp,event_type,brand,item_label,grams_delta,spend_amount,note")
+        sb.appendLine("timestamp,event_type,brand,item_label,grams_delta,ml_delta,spend_amount,note")
         events.take(500).forEach { e ->
             sb.appendLine(
                 listOf(
@@ -199,6 +251,7 @@ class BackupSyncManager {
                     e.brand,
                     e.itemLabel,
                     e.gramsDelta.toString(),
+                    e.mlDelta.toString(),
                     e.spendAmount.toString(),
                     e.note,
                 ).joinToString(",") { escapeCsv(it) },
@@ -211,6 +264,7 @@ class BackupSyncManager {
         filaments: List<FilamentEntity>,
         nozzles: List<NozzleEntity>,
         currencySymbol: String,
+        resins: List<ResinEntity> = emptyList(),
     ): String {
         return buildString {
             appendLine("Nias Workshop 3D Printing Filament & Supplies")
@@ -222,6 +276,15 @@ class BackupSyncManager {
             } else {
                 filaments.forEach { f ->
                     appendLine("  - ${f.brand} ${f.material} • ${f.colorName} (${WorkshopFormat.mm(f.diameterMm)}) — ${WorkshopFormat.grams(f.remainingWeightG)} / ${WorkshopFormat.grams(f.totalWeightG)} — ${WorkshopFormat.money(f.price, currencySymbol)}")
+                }
+            }
+            appendLine()
+            appendLine("RESIN (${resins.size})")
+            if (resins.isEmpty()) {
+                appendLine("  No resin in inventory")
+            } else {
+                resins.forEach { r ->
+                    appendLine("  - ${r.brand} ${r.resinType} • ${r.colorName} (${r.wavelengthNm} nm) — ${WorkshopFormat.ml(r.remainingVolumeMl)} / ${WorkshopFormat.ml(r.totalVolumeMl)} — ${WorkshopFormat.money(r.price, currencySymbol)}")
                 }
             }
             appendLine()
@@ -266,12 +329,20 @@ class BackupSyncManager {
         filaments: List<FilamentEntity>,
         nozzles: List<NozzleEntity>,
         currencySymbol: String,
+        resins: List<ResinEntity> = emptyList(),
     ): String {
         val fRows = if (filaments.isEmpty()) {
             "<tr><td colspan='5'>No filament in inventory</td></tr>"
         } else {
             filaments.joinToString("") { f ->
                 "<tr><td>${esc(f.brand)}</td><td>${esc(f.material)}</td><td>${esc(f.colorName)}</td><td>${WorkshopFormat.grams(f.remainingWeightG)} / ${WorkshopFormat.grams(f.totalWeightG)}</td><td>${WorkshopFormat.money(f.price, currencySymbol)}</td></tr>"
+            }
+        }
+        val rRows = if (resins.isEmpty()) {
+            "<tr><td colspan='5'>No resin in inventory</td></tr>"
+        } else {
+            resins.joinToString("") { r ->
+                "<tr><td>${esc(r.brand)}</td><td>${esc(r.resinType)}</td><td>${esc(r.colorName)} (${r.wavelengthNm} nm)</td><td>${WorkshopFormat.ml(r.remainingVolumeMl)} / ${WorkshopFormat.ml(r.totalVolumeMl)}</td><td>${WorkshopFormat.money(r.price, currencySymbol)}</td></tr>"
             }
         }
         val nRows = if (nozzles.isEmpty()) {
@@ -284,11 +355,16 @@ class BackupSyncManager {
         return wrapHtml(
             "Nias Workshop Inventory",
             "<h2>Filament</h2><table><tr><th>Brand</th><th>Material</th><th>Color</th><th>Remaining</th><th>Price</th></tr>$fRows</table>" +
+                "<h2>Resin</h2><table><tr><th>Brand</th><th>Type</th><th>Color</th><th>Remaining</th><th>Price</th></tr>$rRows</table>" +
                 "<h2>Nozzles</h2><table><tr><th>Printer Brand</th><th>System</th><th>Diameter</th><th>Material</th><th>Qty</th></tr>$nRows</table>",
         )
     }
 
-    fun buildLabelsHtml(filaments: List<FilamentEntity>, nozzles: List<NozzleEntity>): String {
+    fun buildLabelsHtml(
+        filaments: List<FilamentEntity>,
+        nozzles: List<NozzleEntity>,
+        resins: List<ResinEntity> = emptyList(),
+    ): String {
         val cards = buildString {
             filaments.forEach { f ->
                 append(
@@ -296,6 +372,15 @@ class BackupSyncManager {
                         "<div class='title'>${esc(f.brand)} ${esc(f.material)}</div>" +
                         "<div class='sub'><span class='dot' style='background:${esc(f.colorHex)}'></span>${esc(f.colorName)} — ${WorkshopFormat.grams(f.remainingWeightG)}</div>" +
                         (if (f.location.isNotBlank()) "<div class='loc'>Loc: ${esc(f.location)}</div>" else "") +
+                        "</div>",
+                )
+            }
+            resins.forEach { r ->
+                append(
+                    "<div class='label'><div class='tag'>RESIN • ${r.wavelengthNm} nm</div>" +
+                        "<div class='title'>${esc(r.brand)} ${esc(r.resinType)}</div>" +
+                        "<div class='sub'><span class='dot' style='background:${esc(r.colorHex)}'></span>${esc(r.colorName)} — ${WorkshopFormat.ml(r.remainingVolumeMl)}</div>" +
+                        (if (r.location.isNotBlank()) "<div class='loc'>Loc: ${esc(r.location)}</div>" else "") +
                         "</div>",
                 )
             }
@@ -308,7 +393,7 @@ class BackupSyncManager {
                         "</div>",
                 )
             }
-            if (filaments.isEmpty() && nozzles.isEmpty()) {
+            if (filaments.isEmpty() && resins.isEmpty() && nozzles.isEmpty()) {
                 append("<p>No items in inventory to generate labels.</p>")
             }
         }
@@ -347,14 +432,18 @@ class BackupSyncManager {
             "<tr><td colspan='5'>No history events recorded yet</td></tr>"
         } else {
             events.take(500).joinToString("") { e ->
-                val delta = if (e.gramsDelta != 0.0) WorkshopFormat.grams(e.gramsDelta) else "—"
+                val delta = when {
+                    e.mlDelta != 0.0 -> WorkshopFormat.ml(e.mlDelta)
+                    e.gramsDelta != 0.0 -> WorkshopFormat.grams(e.gramsDelta)
+                    else -> "—"
+                }
                 val spend = if (e.spendAmount != 0.0) WorkshopFormat.money(e.spendAmount, currencySymbol) else "—"
                 "<tr><td>${WorkshopFormat.dateTimeShort(e.timestampMillis)}</td><td>${esc(e.eventType)}</td><td>${esc(e.itemLabel)}</td><td>$delta</td><td>$spend</td></tr>"
             }
         }
         return wrapHtml(
             "Nias Workshop Usage History",
-            "<table><tr><th>Date</th><th>Event</th><th>Item</th><th>Grams</th><th>Spend</th></tr>$rows</table>",
+            "<table><tr><th>Date</th><th>Event</th><th>Item</th><th>Amount</th><th>Spend</th></tr>$rows</table>",
         )
     }
 
@@ -367,7 +456,7 @@ class BackupSyncManager {
         table{width:100%;border-collapse:collapse;font-size:11px;}
         th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;}
         th{background:#f0f4f3;font-weight:bold;}
-        </style></head><body><h1>$title</h1><p class='meta'>Generated ${WorkshopFormat.dateTimeShort(System.currentTimeMillis())} • Nias Workshop v1.5.5</p>$body</body></html>
+        </style></head><body><h1>$title</h1><p class='meta'>Generated ${WorkshopFormat.dateTimeShort(System.currentTimeMillis())} • Nias Workshop v1.6.0</p>$body</body></html>
     """.trimIndent()
 
     private fun escapeCsv(value: String): String {

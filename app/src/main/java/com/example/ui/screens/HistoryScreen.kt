@@ -349,7 +349,13 @@ fun HistoryScreen(
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            if (event.gramsDelta != 0.0) {
+                            if (event.mlDelta != 0.0) {
+                                Text(
+                                    text = (if (event.mlDelta > 0) "+" else "") + WorkshopFormat.ml(event.mlDelta),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (event.eventType == HistoryEventType.RESIN) AmberWarning else MaterialTheme.colorScheme.primary,
+                                )
+                            } else if (event.gramsDelta != 0.0) {
                                 Text(
                                     text = (if (event.gramsDelta > 0) "+" else "") + WorkshopFormat.grams(event.gramsDelta),
                                     style = MaterialTheme.typography.labelSmall,

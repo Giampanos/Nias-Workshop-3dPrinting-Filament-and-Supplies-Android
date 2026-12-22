@@ -62,6 +62,7 @@ import com.example.data.FilamentEntity
 import com.example.data.LocalBackupMeta
 import com.example.data.NozzleEntity
 import com.example.data.PresetFilamentColors
+import com.example.data.ResinCatalog
 import com.example.data.ShoppingItemEntity
 import com.example.data.ShoppingItemType
 import com.example.data.WorkshopCatalog
@@ -71,7 +72,7 @@ import com.example.ui.theme.MintContainer
 import com.example.ui.theme.TextMuted
 
 @Composable
-private fun workshopFieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun workshopFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = MaterialTheme.colorScheme.primary,
     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
     focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -84,7 +85,7 @@ private fun workshopFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun WorkshopModalShell(
+internal fun WorkshopModalShell(
     title: String,
     subtitle: String? = null,
     onDismiss: () -> Unit,
@@ -147,7 +148,7 @@ private fun WorkshopModalShell(
 }
 
 @Composable
-private fun WorkshopDropdownSelector(
+internal fun WorkshopDropdownSelector(
     label: String,
     value: String,
     options: List<String>,
@@ -266,7 +267,7 @@ private fun WorkshopDropdownSelector(
 }
 
 @Composable
-private fun WorkshopColorDropdownSelector(
+internal fun WorkshopColorDropdownSelector(
     label: String,
     colorName: String,
     colorHex: String,
@@ -933,8 +934,10 @@ fun AddEditNozzleDialog(
 fun AddEditShoppingItemDialog(
     initial: ShoppingItemEntity?,
     filamentBrands: List<String>,
+    resinBrands: List<String>,
     printerBrands: List<String>,
     defaultSpoolWeightG: Double,
+    defaultBottleVolumeMl: Double,
     onSave: (ShoppingItemEntity) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -944,23 +947,36 @@ fun AddEditShoppingItemDialog(
     var spec by remember { mutableStateOf(initial?.spec.orEmpty()) }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: "#5CE6B4") }
     var diameter by remember { mutableStateOf(initial?.diameterMm ?: if (type == ShoppingItemType.NOZZLE) 0.4 else 1.75) }
-    var weight by remember { mutableStateOf((initial?.weightG ?: defaultSpoolWeightG).toInt().toString()) }
+    var weight by remember {
+        mutableStateOf(
+            (initial?.weightG ?: if (type == ShoppingItemType.RESIN) defaultBottleVolumeMl else defaultSpoolWeightG)
+                .toInt().toString(),
+        )
+    }
     var qty by remember { mutableStateOf((initial?.quantity ?: 1).toString()) }
     var price by remember { mutableStateOf(initial?.estimatedUnitPrice?.takeIf { it > 0 }?.toString().orEmpty()) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val brandOptions = remember(type, filamentBrands, printerBrands) {
+    val brandOptions = remember(type, filamentBrands, resinBrands, printerBrands) {
         when (type) {
             ShoppingItemType.FILAMENT -> filamentBrands
+            ShoppingItemType.RESIN -> resinBrands
             ShoppingItemType.NOZZLE -> printerBrands
-            else -> (filamentBrands + printerBrands).distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+            else -> (filamentBrands + resinBrands + printerBrands).distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
         }
     }
-    val materialOptions = remember(brand) { WorkshopCatalog.materialsForBrand(brand) }
+    val materialOptions = remember(type, brand) {
+        if (type == ShoppingItemType.RESIN) ResinCatalog.resinTypesForBrand(brand)
+        else WorkshopCatalog.materialsForBrand(brand)
+    }
     val nozzleModelOptions = remember(brand) { WorkshopCatalog.nozzleModelsForBrand(brand) }
     val shoppingColorOptions = remember(type, brand, name) {
-        if (type == ShoppingItemType.FILAMENT) WorkshopCatalog.colorsForBrandAndMaterial(brand, name) else emptyList()
+        when (type) {
+            ShoppingItemType.FILAMENT -> WorkshopCatalog.colorsForBrandAndMaterial(brand, name)
+            ShoppingItemType.RESIN -> ResinCatalog.colorsForBrandAndType(brand, name)
+            else -> emptyList()
+        }
     }
 
     WorkshopModalShell(
@@ -970,13 +986,22 @@ fun AddEditShoppingItemDialog(
     ) {
         Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Spacer(modifier = Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(ShoppingItemType.FILAMENT, ShoppingItemType.NOZZLE, ShoppingItemType.SUPPLY).forEach { t ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                ShoppingItemType.FILAMENT,
+                ShoppingItemType.RESIN,
+                ShoppingItemType.NOZZLE,
+                ShoppingItemType.SUPPLY,
+            ).forEach { t ->
                 FilterChip(
                     selected = type == t,
                     onClick = {
                         type = t
                         diameter = if (t == ShoppingItemType.NOZZLE) 0.4 else 1.75
+                        if (initial == null) {
+                            weight = (if (t == ShoppingItemType.RESIN) defaultBottleVolumeMl else defaultSpoolWeightG)
+                                .toInt().toString()
+                        }
                     },
                     label = { Text(t.lowercase().replaceFirstChar(Char::uppercase)) },
                     colors = FilterChipDefaults.filterChipColors(
@@ -992,7 +1017,11 @@ fun AddEditShoppingItemDialog(
             label = if (type == ShoppingItemType.NOZZLE) "Printer brand *" else "Brand *",
             value = brand,
             options = brandOptions,
-            placeholder = if (type == ShoppingItemType.NOZZLE) "Select printer brand..." else "Select brand...",
+            placeholder = when (type) {
+                ShoppingItemType.NOZZLE -> "Select printer brand..."
+                ShoppingItemType.RESIN -> "Select resin brand..."
+                else -> "Select brand..."
+            },
             onValueChange = { selectedBrand ->
                 val changed = !selectedBrand.equals(brand, ignoreCase = true)
                 brand = selectedBrand
@@ -1009,6 +1038,18 @@ fun AddEditShoppingItemDialog(
                     if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(spec, ignoreCase = true) }) {
                         spec = ""
                     }
+                } else if (changed && type == ShoppingItemType.RESIN) {
+                    val updatedList = ResinCatalog.resinTypesForBrand(selectedBrand)
+                    val nextType = if (name.isNotBlank() && updatedList.none { it.equals(name, ignoreCase = true) }) {
+                        updatedList.firstOrNull().orEmpty()
+                    } else {
+                        name
+                    }
+                    name = nextType
+                    val updatedColors = ResinCatalog.colorsForBrandAndType(selectedBrand, nextType)
+                    if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(spec, ignoreCase = true) }) {
+                        spec = ""
+                    }
                 }
             },
             testTag = "shopping_brand_dropdown",
@@ -1016,18 +1057,22 @@ fun AddEditShoppingItemDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         when (type) {
-            ShoppingItemType.FILAMENT -> {
+            ShoppingItemType.FILAMENT, ShoppingItemType.RESIN -> {
                 WorkshopDropdownSelector(
-                    label = "Material / Line *",
+                    label = if (type == ShoppingItemType.RESIN) "Resin type / Line *" else "Material / Line *",
                     value = name,
                     options = materialOptions,
-                    placeholder = "Select filament line...",
+                    placeholder = if (type == ShoppingItemType.RESIN) "Select resin type..." else "Select filament line...",
                     onValueChange = { selectedMaterial ->
                         val changed = !selectedMaterial.equals(name, ignoreCase = true)
                         name = selectedMaterial
                         error = null
                         if (changed) {
-                            val updatedColors = WorkshopCatalog.colorsForBrandAndMaterial(brand, selectedMaterial)
+                            val updatedColors = if (type == ShoppingItemType.RESIN) {
+                                ResinCatalog.colorsForBrandAndType(brand, selectedMaterial)
+                            } else {
+                                WorkshopCatalog.colorsForBrandAndMaterial(brand, selectedMaterial)
+                            }
                             if (updatedColors.isNotEmpty() && updatedColors.none { it.name.equals(spec, ignoreCase = true) }) {
                                 spec = ""
                             }
@@ -1191,6 +1236,17 @@ fun AddEditShoppingItemDialog(
                     modifier = Modifier.weight(1f),
                 )
             }
+        } else if (type == ShoppingItemType.RESIN) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = weight,
+                onValueChange = { weight = it },
+                label = { Text("Bottle volume (mL)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                colors = workshopFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
@@ -1226,7 +1282,8 @@ fun AddEditShoppingItemDialog(
                             spec = spec.trim(),
                             colorHex = colorHex,
                             diameterMm = diameter,
-                            weightG = weight.toDoubleOrNull()?.coerceAtLeast(1.0) ?: defaultSpoolWeightG,
+                            weightG = weight.toDoubleOrNull()?.coerceAtLeast(1.0)
+                                ?: if (type == ShoppingItemType.RESIN) defaultBottleVolumeMl else defaultSpoolWeightG,
                             quantity = qty.toIntOrNull()?.coerceAtLeast(1) ?: 1,
                             estimatedUnitPrice = price.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                             purchased = initial?.purchased ?: false,
@@ -1247,20 +1304,32 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
 ) {
     var lowFilament by remember { mutableStateOf(settings.filamentLowStockG.toInt().toString()) }
+    var lowResin by remember { mutableStateOf(settings.resinLowStockMl.toInt().toString()) }
     var lowNozzle by remember { mutableStateOf(settings.nozzleLowStockQty.toString()) }
     var defaultWeight by remember { mutableStateOf(settings.defaultSpoolWeightG.toInt().toString()) }
+    var defaultBottle by remember { mutableStateOf(settings.defaultBottleVolumeMl.toInt().toString()) }
     var currency by remember { mutableStateOf(settings.currencySymbol) }
     var checkUpdates by remember { mutableStateOf(settings.checkUpdatesOnStart) }
 
     WorkshopModalShell(
         title = "Settings",
-        subtitle = "Low-stock thresholds, default spool size, and display preferences.",
+        subtitle = "Low-stock thresholds, default spool/bottle sizes, and display preferences.",
         onDismiss = onDismiss,
     ) {
         OutlinedTextField(
             value = lowFilament,
             onValueChange = { lowFilament = it },
             label = { Text("Filament low-stock threshold (g)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            colors = workshopFieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = lowResin,
+            onValueChange = { lowResin = it },
+            label = { Text("Resin low-stock threshold (mL)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             colors = workshopFieldColors(),
@@ -1281,6 +1350,16 @@ fun SettingsDialog(
             value = defaultWeight,
             onValueChange = { defaultWeight = it },
             label = { Text("Default spool weight (g)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            colors = workshopFieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = defaultBottle,
+            onValueChange = { defaultBottle = it },
+            label = { Text("Default resin bottle volume (mL)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             colors = workshopFieldColors(),
@@ -1324,8 +1403,10 @@ fun SettingsDialog(
                     onSave(
                         settings.copy(
                             filamentLowStockG = lowFilament.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 200.0,
+                            resinLowStockMl = lowResin.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 200.0,
                             nozzleLowStockQty = lowNozzle.toIntOrNull()?.coerceAtLeast(0) ?: 2,
                             defaultSpoolWeightG = defaultWeight.toDoubleOrNull()?.coerceAtLeast(50.0) ?: 1000.0,
+                            defaultBottleVolumeMl = defaultBottle.toDoubleOrNull()?.coerceAtLeast(50.0) ?: 1000.0,
                             currencySymbol = currency.trim(),
                             checkUpdatesOnStart = checkUpdates,
                         ),

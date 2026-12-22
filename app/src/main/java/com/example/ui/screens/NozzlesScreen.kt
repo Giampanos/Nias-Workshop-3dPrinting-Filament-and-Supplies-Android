@@ -74,7 +74,7 @@ fun NozzlesScreen(
     ) {
         item {
             ScreenHeaderBlock(
-                title = "Nozzle inventory",
+                title = "Nozzle Inventory",
                 subtitle = "Keep printer brands, systems, diameters, materials, and quantities in one place.",
             )
             Spacer(modifier = Modifier.height(18.dp))

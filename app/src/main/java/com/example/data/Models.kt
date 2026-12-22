@@ -6,6 +6,7 @@ import com.squareup.moshi.JsonClass
 
 enum class NavDestination(val label: String) {
     FILAMENT("Filament"),
+    RESIN("Resin"),
     NOZZLES("Nozzles"),
     OVERVIEW("Overview"),
     SHOPPING("Shopping list"),
@@ -24,6 +25,16 @@ enum class FilamentSort(val label: String) {
     BRAND_ASC("Brand (A–Z)"),
     BRAND_DESC("Brand (Z–A)"),
     MATERIAL_ASC("Material (A–Z)"),
+    REMAINING_ASC("Remaining (low–high)"),
+    REMAINING_DESC("Remaining (high–low)"),
+    PRICE_DESC("Price (high–low)"),
+    UPDATED_DESC("Recently updated"),
+}
+
+enum class ResinSort(val label: String) {
+    BRAND_ASC("Brand (A–Z)"),
+    BRAND_DESC("Brand (Z–A)"),
+    TYPE_ASC("Type (A–Z)"),
     REMAINING_ASC("Remaining (low–high)"),
     REMAINING_DESC("Remaining (high–low)"),
     PRICE_DESC("Price (high–low)"),
@@ -54,10 +65,12 @@ object HistoryEventType {
     const val RESTOCK = "RESTOCK"
     const val ADJUST = "ADJUST"
     const val NOZZLE = "NOZZLE"
+    const val RESIN = "RESIN"
 }
 
 object ShoppingItemType {
     const val FILAMENT = "FILAMENT"
+    const val RESIN = "RESIN"
     const val NOZZLE = "NOZZLE"
     const val SUPPLY = "SUPPLY"
 }
@@ -75,6 +88,25 @@ data class FilamentEntity(
     val remainingWeightG: Double = 1000.0,
     val price: Double = 0.0,
     val lowStockThresholdG: Double? = null,
+    val location: String = "",
+    val purchaseDate: String = "",
+    val notes: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "resins")
+data class ResinEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val brand: String,
+    val resinType: String,
+    val colorName: String,
+    val colorHex: String = "#5CE6B4",
+    val wavelengthNm: Int = 405,
+    val totalVolumeMl: Double = 1000.0,
+    val remainingVolumeMl: Double = 1000.0,
+    val price: Double = 0.0,
+    val lowStockThresholdMl: Double? = null,
     val location: String = "",
     val purchaseDate: String = "",
     val notes: String = "",
@@ -124,7 +156,9 @@ data class HistoryEventEntity(
     val brand: String = "",
     val itemLabel: String,
     val filamentId: Long? = null,
+    val resinId: Long? = null,
     val gramsDelta: Double = 0.0,
+    val mlDelta: Double = 0.0,
     val spendAmount: Double = 0.0,
     val note: String = "",
 )
@@ -132,8 +166,10 @@ data class HistoryEventEntity(
 @JsonClass(generateAdapter = true)
 data class AppSettings(
     val filamentLowStockG: Double = 200.0,
+    val resinLowStockMl: Double = 200.0,
     val nozzleLowStockQty: Int = 2,
     val defaultSpoolWeightG: Double = 1000.0,
+    val defaultBottleVolumeMl: Double = 1000.0,
     val currencySymbol: String = "",
     val checkUpdatesOnStart: Boolean = true,
     val autoSyncToFile: Boolean = false,
@@ -144,11 +180,12 @@ data class AppSettings(
 
 @JsonClass(generateAdapter = true)
 data class WorkshopBackup(
-    val schemaVersion: Int = 1,
-    val appVersion: String = "1.5.5",
+    val schemaVersion: Int = 2,
+    val appVersion: String = "1.6.0",
     val platform: String = "android",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val filaments: List<FilamentEntity> = emptyList(),
+    val resins: List<ResinEntity> = emptyList(),
     val nozzles: List<NozzleEntity> = emptyList(),
     val shoppingItems: List<ShoppingItemEntity> = emptyList(),
     val historyEvents: List<HistoryEventEntity> = emptyList(),
@@ -159,6 +196,7 @@ data class InventorySnapshot(
     val label: String,
     val timestampMillis: Long,
     val filaments: List<FilamentEntity>,
+    val resins: List<ResinEntity>,
     val nozzles: List<NozzleEntity>,
     val shoppingItems: List<ShoppingItemEntity>,
     val historyEvents: List<HistoryEventEntity>,
