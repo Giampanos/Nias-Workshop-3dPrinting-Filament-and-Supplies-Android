@@ -61,7 +61,6 @@ import com.example.data.FilamentDiameters
 import com.example.data.FilamentEntity
 import com.example.data.LocalBackupMeta
 import com.example.data.NozzleEntity
-import com.example.data.PresetFilamentColors
 import com.example.data.ResinCatalog
 import com.example.data.ShoppingItemEntity
 import com.example.data.ShoppingItemType
@@ -537,28 +536,7 @@ fun AddEditFilamentDialog(
                 modifier = Modifier.fillMaxWidth().testTag("filament_color_input"),
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PresetFilamentColors.forEach { swatch ->
-                val selected = colorHex.equals(swatch.hex, ignoreCase = true)
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(parseHexColor(swatch.hex))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape,
-                        )
-                        .clickable {
-                            colorHex = swatch.hex
-                            if (colorName.isBlank()) colorName = swatch.name
-                        },
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         WorkshopDropdownSelector(
             label = "Diameter",
@@ -1113,27 +1091,6 @@ fun AddEditShoppingItemDialog(
                         colors = workshopFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PresetFilamentColors.take(10).forEach { swatch ->
-                        val selected = colorHex.equals(swatch.hex, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(parseHexColor(swatch.hex))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape,
-                                )
-                                .clickable {
-                                    colorHex = swatch.hex
-                                    if (spec.isBlank()) spec = swatch.name
-                                },
-                        )
-                    }
                 }
             }
 
