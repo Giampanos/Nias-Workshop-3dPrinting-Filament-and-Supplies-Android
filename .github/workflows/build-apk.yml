@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-apk:
@@ -88,3 +89,22 @@ jobs:
           body: Automatically built release-signed APK of Nias Workshop for Android v1.6.9.5 (permanent release signing via GitHub Secrets; test update from v1.6.9).
           make_latest: true
           files: Nias-Workshop.apk
+
+      - name: Remove old debug APK asset from release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete-asset latest Nias-Workshop-debug.apk --repo "${{ github.repository }}" --yes || true
+
+      - name: Prune old completed workflow runs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CURRENT_RUN_ID="${{ github.run_id }}"
+          gh api --paginate "repos/${{ github.repository }}/actions/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.status == \"completed\" and (.id | tostring) != \"$CURRENT_RUN_ID\") | .id" \
+            | while read -r RUN_ID; do
+                [ -n "$RUN_ID" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$RUN_ID" || true
+              done
