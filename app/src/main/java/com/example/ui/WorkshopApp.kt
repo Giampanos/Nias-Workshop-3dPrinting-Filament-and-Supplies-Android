@@ -645,6 +645,9 @@ fun WorkshopApp(
             onInstallNow = { version, path ->
                 viewModel.installDownloadedUpdate(context, version, path)
             },
+            onSaveToDownloads = { version, path ->
+                viewModel.saveUpdateToDownloads(context, version, path)
+            },
             onDismiss = { viewModel.dismissUpdateDialog() },
         )
     }

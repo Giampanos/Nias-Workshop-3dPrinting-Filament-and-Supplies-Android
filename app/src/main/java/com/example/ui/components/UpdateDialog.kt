@@ -22,6 +22,7 @@ fun UpdateDialog(
     state: UpdateCheckState,
     onConfirmDownload: (latestVersion: String, apkUrl: String) -> Unit,
     onInstallNow: (latestVersion: String, apkFilePath: String) -> Unit,
+    onSaveToDownloads: (latestVersion: String, apkFilePath: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (state) {
@@ -146,6 +147,14 @@ fun UpdateDialog(
                             .testTag("update_install_now_button"),
                     )
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                WorkshopSecondaryButton(
+                    text = "Save APK to Downloads",
+                    onClick = { onSaveToDownloads(state.latestVersion, state.apkFilePath) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("update_save_downloads_button"),
+                )
             }
         }
 

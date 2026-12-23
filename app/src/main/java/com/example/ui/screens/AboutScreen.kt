@@ -115,7 +115,7 @@ fun AboutScreen(
                     SectionEyebrow("APPLICATION DETAILS")
                     Spacer(modifier = Modifier.height(2.dp))
                     DetailRow("Application", "Nias Workshop 3D Printing Filament & Supplies")
-                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.5.0)")
+                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.6.0)")
                     DetailRow("Author", "Nias Workshop (GitHub @Giampanos)")
                     DetailRow("License", "MIT License")
                     DetailRow("Copyright", "Copyright (c) 2026 Nias Workshop")
@@ -244,11 +244,26 @@ fun AboutScreen(
                                 )
                             }
                         }
-                        is UpdateCheckState.Error -> Text(
-                            status.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        is UpdateCheckState.Error -> Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                status.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            WorkshopSecondaryButton(
+                                text = "Open releases page",
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.LATEST_RELEASE_PAGE_URL)),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("about_open_releases_button"),
+                            )
+                        }
                     }
                 }
             }
