@@ -21,14 +21,14 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.6.9.6"
+    const val CURRENT_VERSION = "1.0"
     const val REPO_URL =
         "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android"
     const val LATEST_RELEASE_PAGE_URL = "$REPO_URL/releases/latest"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/latest"
     private const val FALLBACK_APK_URL =
-        "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/download/latest/Nias-Workshop.apk"
+        "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/download/latest/Filament-and-Supplies.apk"
 
     private val versionRegex = Regex("""v?(\d+\.\d+(?:\.\d+)*)""", RegexOption.IGNORE_CASE)
 
@@ -299,7 +299,7 @@ object UpdateChecker {
         latestVersion: String,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val fileName = "Nias-Workshop-v$latestVersion.apk"
+            val fileName = "Filament-and-Supplies-v$latestVersion.apk"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -362,7 +362,8 @@ object UpdateChecker {
                 }
             }
         }
-        return apkAssets.firstOrNull { it.first.equals("Nias-Workshop.apk", ignoreCase = true) }?.second
+        return apkAssets.firstOrNull { it.first.equals("Filament-and-Supplies.apk", ignoreCase = true) }?.second
+            ?: apkAssets.firstOrNull { it.first.equals("Nias-Workshop.apk", ignoreCase = true) }?.second
             ?: apkAssets.firstOrNull { !it.first.contains("debug", ignoreCase = true) }?.second
             ?: apkAssets.firstOrNull()?.second
     }

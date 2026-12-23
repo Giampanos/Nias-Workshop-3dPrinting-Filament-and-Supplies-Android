@@ -456,7 +456,7 @@ class BackupSyncManager {
         table{width:100%;border-collapse:collapse;font-size:11px;}
         th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;}
         th{background:#f0f4f3;font-weight:bold;}
-        </style></head><body><h1>$title</h1><p class='meta'>Generated ${WorkshopFormat.dateTimeShort(System.currentTimeMillis())} • Nias Workshop v1.6.9.6</p>$body</body></html>
+        </style></head><body><h1>$title</h1><p class='meta'>Generated ${WorkshopFormat.dateTimeShort(System.currentTimeMillis())} • Nias Workshop v1.0</p>$body</body></html>
     """.trimIndent()
 
     private fun escapeCsv(value: String): String {
