@@ -115,7 +115,7 @@ fun AboutScreen(
                     SectionEyebrow("APPLICATION DETAILS")
                     Spacer(modifier = Modifier.height(2.dp))
                     DetailRow("Application", "Nias Workshop 3D Printing Filament & Supplies")
-                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.6.0)")
+                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.8.0)")
                     DetailRow("Author", "Nias Workshop (GitHub @Giampanos)")
                     DetailRow("License", "MIT License")
                     DetailRow("Copyright", "Copyright (c) 2026 Nias Workshop")
