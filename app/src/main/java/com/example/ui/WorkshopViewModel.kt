@@ -32,6 +32,7 @@ import com.example.data.ShoppingItemType
 import com.example.data.ShoppingSort
 import com.example.data.UpdateCheckState
 import com.example.data.UpdateChecker
+import com.example.data.UpdateInstallEvent
 import com.example.data.WorkshopDatabase
 import com.example.data.WorkshopFormat
 import com.example.data.WorkshopRepository
@@ -420,6 +421,24 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     init {
         refreshLocalBackups()
         viewModelScope.launch {
+            UpdateChecker.installEvents.collect { event ->
+                when (event) {
+                    UpdateInstallEvent.PromptShown -> {
+                        showUpdateDialogFlow.value = false
+                    }
+                    UpdateInstallEvent.Success -> {
+                        showUpdateDialogFlow.value = false
+                        emit("Update installed.")
+                    }
+                    is UpdateInstallEvent.Failed -> {
+                        showUpdateDialogFlow.value = false
+                        updateCheckFlow.value = UpdateCheckState.Error(event.message)
+                        emit(event.message)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
             if (settingsStore.getSettings().checkUpdatesOnStart) {
                 checkForUpdates()
             }
@@ -722,14 +741,16 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             checkForUpdates()
             return
         }
-        val launched = runCatching { UpdateChecker.installApk(context, file) }.getOrElse {
-            emit("Could not open installer: ${it.message ?: "unknown error"}")
-            return
-        }
-        if (launched) {
-            showUpdateDialogFlow.value = false
-        } else {
-            emit("Allow \"Install unknown apps\" for Nias Workshop, then tap Install now.")
+        viewModelScope.launch {
+            val launched = runCatching { UpdateChecker.installApk(context, file) }.getOrElse {
+                emit("Could not open installer: ${it.message ?: "unknown error"}")
+                return@launch
+            }
+            if (launched) {
+                showUpdateDialogFlow.value = false
+            } else {
+                emit("Allow \"Install unknown apps\" for Nias Workshop, then tap Install now.")
+            }
         }
     }
 

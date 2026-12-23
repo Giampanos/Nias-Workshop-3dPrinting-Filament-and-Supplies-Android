@@ -1,4 +1,4 @@
-# Nias Workshop — 3D Printing Filament & Supplies (Android `v1.6.3`)
+# Nias Workshop — 3D Printing Filament & Supplies (Android `v1.6.4`)
 
 Track your 3D printing filament spools, SLA/MSLA resins, nozzles, shopping list, and history offline on Android. Includes a new Resin tab with 41 SLA resin brands/types/colors, full Bambu Lab printer/hotend & E3D nozzle catalogs, per-material color swatches across all 44 filament brands, and a full-width square launch logo.
 

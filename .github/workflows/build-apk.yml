@@ -43,19 +43,15 @@ jobs:
           fi
           echo "Using Android SDK at: $SDK_ROOT"
 
-      - name: Ensure debug keystore exists
+      - name: Restore consistent debug keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore.base64 ]; then
+            echo "ERROR: debug.keystore.base64 is missing — refusing to generate a random signing key."
+            exit 1
           fi
+          base64 --decode debug.keystore.base64 > debug.keystore
+          echo "Restored consistent debug.keystore from debug.keystore.base64"
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | head -n 6
 
       - name: Build Debug APK
         run: |
@@ -76,7 +72,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK (v1.6.3)
-          body: Automatically built debug APK of Nias Workshop for Android v1.6.3 (test release to verify in-app update detection, download, and APK install).
+          name: Latest Debug APK (v1.6.4)
+          body: Automatically built debug APK of Nias Workshop for Android v1.6.4 (fixes consistent APK signing across CI builds via debug.keystore.base64 and upgrades in-app updater to PackageInstaller session API with APK validation and clear error reporting).
           make_latest: true
           files: Nias-Workshop-debug.apk
