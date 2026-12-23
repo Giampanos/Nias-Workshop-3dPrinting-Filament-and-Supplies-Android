@@ -76,7 +76,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK (v1.6.0)
-          body: Automatically built debug APK of Nias Workshop for Android v1.6.0 (new Resin tab with 41 SLA/MSLA/DLP resin brands, types & color swatches, safe Room v2 migration, plus full filament & nozzle catalogs).
+          name: Latest Debug APK (v1.6.1)
+          body: Automatically built debug APK of Nias Workshop for Android v1.6.1 (capitalized inventory screen titles, cleaner color dropdowns without extra circle rows, Resin tab with 41 SLA/MSLA/DLP resin brands, types & colors).
           make_latest: true
           files: Nias-Workshop-debug.apk
