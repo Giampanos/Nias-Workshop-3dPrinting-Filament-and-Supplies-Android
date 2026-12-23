@@ -181,7 +181,7 @@ data class AppSettings(
 @JsonClass(generateAdapter = true)
 data class WorkshopBackup(
     val schemaVersion: Int = 2,
-    val appVersion: String = "1.6.1",
+    val appVersion: String = "1.6.2",
     val platform: String = "android",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val filaments: List<FilamentEntity> = emptyList(),
@@ -237,7 +237,14 @@ sealed interface UpdateCheckState {
     data object Idle : UpdateCheckState
     data object Checking : UpdateCheckState
     data class UpToDate(val currentVersion: String) : UpdateCheckState
-    data class UpdateAvailable(val latestVersion: String, val releaseUrl: String, val notes: String) : UpdateCheckState
+    data class UpdateAvailable(
+        val latestVersion: String,
+        val releaseUrl: String,
+        val apkDownloadUrl: String,
+        val notes: String,
+    ) : UpdateCheckState
+    data class Downloading(val latestVersion: String, val progress: Float) : UpdateCheckState
+    data class ReadyToInstall(val latestVersion: String, val apkFilePath: String) : UpdateCheckState
     data class Error(val message: String) : UpdateCheckState
 }
 

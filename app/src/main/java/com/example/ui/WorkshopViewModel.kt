@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.File
 import com.example.data.AppSettings
 import com.example.data.BackupSyncManager
 import com.example.data.BrandUsage
@@ -76,6 +77,7 @@ data class WorkshopUiState(
     val canUndo: Boolean = false,
     val undoLabel: String = "",
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+    val showUpdateDialog: Boolean = false,
 ) {
     val totalInventoryValue: Double
         get() = filaments.sumOf {
@@ -349,6 +351,7 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     private val undoStack = MutableStateFlow<List<InventorySnapshot>>(emptyList())
     private val localBackupsFlow = MutableStateFlow<List<LocalBackupMeta>>(emptyList())
     private val updateCheckFlow = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+    private val showUpdateDialogFlow = MutableStateFlow(false)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -372,8 +375,10 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         ) { shopping, history, settings, backups, undo ->
             listOf(shopping, history, settings, backups, undo)
         },
-        updateCheckFlow,
-    ) { first, second, updateState ->
+        combine(updateCheckFlow, showUpdateDialogFlow) { updateState, showDialog ->
+            updateState to showDialog
+        },
+    ) { first, second, updatePair ->
         val dest = first[0] as NavDestination
         val filters = first[1] as FilterState
         @Suppress("UNCHECKED_CAST")
@@ -403,7 +408,8 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             localBackups = backups,
             canUndo = undo.isNotEmpty(),
             undoLabel = undo.lastOrNull()?.label.orEmpty(),
-            updateCheckState = updateState,
+            updateCheckState = updatePair.first,
+            showUpdateDialog = updatePair.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -413,6 +419,11 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshLocalBackups()
+        viewModelScope.launch {
+            if (settingsStore.getSettings().checkUpdatesOnStart) {
+                checkForUpdates()
+            }
+        }
     }
 
     fun navigateTo(destination: NavDestination) {
@@ -649,9 +660,76 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkForUpdates() {
+        val current = updateCheckFlow.value
+        if (current is UpdateCheckState.Checking || current is UpdateCheckState.Downloading) return
         viewModelScope.launch {
             updateCheckFlow.value = UpdateCheckState.Checking
-            updateCheckFlow.value = UpdateChecker.checkLatestRelease()
+            val result = UpdateChecker.checkLatestRelease()
+            updateCheckFlow.value = result
+            if (result is UpdateCheckState.UpdateAvailable) {
+                showUpdateDialogFlow.value = true
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        val state = updateCheckFlow.value
+        if (state is UpdateCheckState.UpdateAvailable ||
+            state is UpdateCheckState.Downloading ||
+            state is UpdateCheckState.ReadyToInstall
+        ) {
+            showUpdateDialogFlow.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        showUpdateDialogFlow.value = false
+    }
+
+    fun downloadAndInstallUpdate(context: Context, latestVersion: String, apkUrl: String) {
+        if (updateCheckFlow.value is UpdateCheckState.Downloading) return
+        showUpdateDialogFlow.value = true
+        updateCheckFlow.value = UpdateCheckState.Downloading(latestVersion, 0f)
+        viewModelScope.launch {
+            val result = UpdateChecker.downloadApk(context.applicationContext, apkUrl) { progress ->
+                updateCheckFlow.value = UpdateCheckState.Downloading(latestVersion, progress)
+            }
+            result.onSuccess { file ->
+                updateCheckFlow.value = UpdateCheckState.ReadyToInstall(latestVersion, file.absolutePath)
+                val launched = runCatching { UpdateChecker.installApk(context, file) }.getOrElse {
+                    emit("Could not open installer: ${it.message ?: "unknown error"}")
+                    return@onSuccess
+                }
+                if (launched) {
+                    showUpdateDialogFlow.value = false
+                } else {
+                    emit("Allow \"Install unknown apps\" for Nias Workshop, then tap Install now.")
+                }
+            }.onFailure { err ->
+                showUpdateDialogFlow.value = false
+                updateCheckFlow.value = UpdateCheckState.Error(
+                    "Download failed: ${err.message ?: "please try again later."}",
+                )
+                emit("Update download failed.")
+            }
+        }
+    }
+
+    fun installDownloadedUpdate(context: Context, latestVersion: String, apkFilePath: String) {
+        val file = File(apkFilePath)
+        if (!file.exists()) {
+            emit("Downloaded file not found. Checking for update again...")
+            checkForUpdates()
+            return
+        }
+        val launched = runCatching { UpdateChecker.installApk(context, file) }.getOrElse {
+            emit("Could not open installer: ${it.message ?: "unknown error"}")
+            return
+        }
+        if (launched) {
+            showUpdateDialogFlow.value = false
+        } else {
+            emit("Allow \"Install unknown apps\" for Nias Workshop, then tap Install now.")
         }
     }
 

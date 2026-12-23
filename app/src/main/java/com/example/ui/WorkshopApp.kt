@@ -79,6 +79,7 @@ import com.example.ui.components.LogResinUsageDialog
 import com.example.ui.components.LogUsageDialog
 import com.example.ui.components.SettingsDialog
 import com.example.ui.components.StatusFooterBar
+import com.example.ui.components.UpdateDialog
 import com.example.ui.components.WorkshopSidebar
 import com.example.ui.components.navIcon
 import com.example.ui.screens.AboutScreen
@@ -287,6 +288,7 @@ fun WorkshopApp(
                 state = state,
                 onToggleCheckUpdates = { viewModel.setCheckUpdatesOnStart(it) },
                 onCheckForUpdates = { viewModel.checkForUpdates() },
+                onOpenUpdateDialog = { viewModel.openUpdateDialog() },
                 onOpenBackups = {
                     viewModel.refreshLocalBackups()
                     showBackupsDialog = true
@@ -631,6 +633,19 @@ fun WorkshopApp(
             confirmText = "Clear all",
             onConfirm = { viewModel.clearShoppingList() },
             onDismiss = { showClearShoppingConfirm = false },
+        )
+    }
+
+    if (state.showUpdateDialog) {
+        UpdateDialog(
+            state = state.updateCheckState,
+            onConfirmDownload = { version, url ->
+                viewModel.downloadAndInstallUpdate(context, version, url)
+            },
+            onInstallNow = { version, path ->
+                viewModel.installDownloadedUpdate(context, version, path)
+            },
+            onDismiss = { viewModel.dismissUpdateDialog() },
         )
     }
 }

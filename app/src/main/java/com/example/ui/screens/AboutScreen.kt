@@ -45,6 +45,7 @@ fun AboutScreen(
     state: WorkshopUiState,
     onToggleCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onOpenBackups: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,7 +115,7 @@ fun AboutScreen(
                     SectionEyebrow("APPLICATION DETAILS")
                     Spacer(modifier = Modifier.height(2.dp))
                     DetailRow("Application", "Nias Workshop 3D Printing Filament & Supplies")
-                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.1.0)")
+                    DetailRow("Version", "Version ${UpdateChecker.CURRENT_VERSION} (Android port 1.6.2.0)")
                     DetailRow("Author", "Nias Workshop (GitHub @Giampanos)")
                     DetailRow("License", "MIT License")
                     DetailRow("Copyright", "Copyright (c) 2026 Nias Workshop")
@@ -200,11 +201,49 @@ fun AboutScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        is UpdateCheckState.UpdateAvailable -> Text(
-                            "New version v${status.latestVersion} available on GitHub.",
+                        is UpdateCheckState.UpdateAvailable -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    "New version v${status.latestVersion} available.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                WorkshopSecondaryButton(
+                                    text = "Download & install",
+                                    onClick = onOpenUpdateDialog,
+                                    modifier = Modifier.testTag("about_download_update_button"),
+                                )
+                            }
+                        }
+                        is UpdateCheckState.Downloading -> Text(
+                            if (status.progress >= 0f) {
+                                "Downloading v${status.latestVersion}... ${(status.progress * 100).toInt()}%"
+                            } else {
+                                "Downloading v${status.latestVersion}..."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        is UpdateCheckState.ReadyToInstall -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    "v${status.latestVersion} ready to install.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                WorkshopSecondaryButton(
+                                    text = "Install now",
+                                    onClick = onOpenUpdateDialog,
+                                    modifier = Modifier.testTag("about_install_update_button"),
+                                )
+                            }
+                        }
                         is UpdateCheckState.Error -> Text(
                             status.message,
                             style = MaterialTheme.typography.bodySmall,
