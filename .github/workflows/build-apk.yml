@@ -84,7 +84,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Release APK (v1.6.9)
-          body: Automatically built release-signed APK of Nias Workshop for Android v1.6.9 (permanent release signing via GitHub Secrets).
+          name: Latest Release APK (v1.6.9.5)
+          body: Automatically built release-signed APK of Nias Workshop for Android v1.6.9.5 (permanent release signing via GitHub Secrets; test update from v1.6.9).
           make_latest: true
           files: Nias-Workshop.apk
