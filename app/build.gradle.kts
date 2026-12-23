@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.niasworkshop.kqzmpw"
     minSdk = 24
     targetSdk = 37
-    versionCode = 5
-    versionName = "1.6.2"
+    versionCode = 6
+    versionName = "1.6.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

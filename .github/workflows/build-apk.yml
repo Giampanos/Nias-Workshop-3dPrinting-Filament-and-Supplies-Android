@@ -76,7 +76,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK (v1.6.2)
-          body: Automatically built debug APK of Nias Workshop for Android v1.6.2 (in-app GitHub update checker with startup check, download progress, and APK installer targeting the Android repo).
+          name: Latest Debug APK (v1.6.3)
+          body: Automatically built debug APK of Nias Workshop for Android v1.6.3 (test release to verify in-app update detection, download, and APK install).
           make_latest: true
           files: Nias-Workshop-debug.apk

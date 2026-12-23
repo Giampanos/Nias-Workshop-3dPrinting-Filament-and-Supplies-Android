@@ -15,7 +15,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.6.2"
+    const val CURRENT_VERSION = "1.6.3"
     const val REPO_URL =
         "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android"
     private const val LATEST_RELEASE_API =
