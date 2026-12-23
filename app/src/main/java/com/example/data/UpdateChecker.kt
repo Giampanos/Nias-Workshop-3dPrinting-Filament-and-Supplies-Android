@@ -21,14 +21,14 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.6.8"
+    const val CURRENT_VERSION = "1.6.9"
     const val REPO_URL =
         "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android"
     const val LATEST_RELEASE_PAGE_URL = "$REPO_URL/releases/latest"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/latest"
     private const val FALLBACK_APK_URL =
-        "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/download/latest/Nias-Workshop-debug.apk"
+        "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/download/latest/Nias-Workshop.apk"
 
     private val versionRegex = Regex("""v?(\d+\.\d+(?:\.\d+)*)""", RegexOption.IGNORE_CASE)
 

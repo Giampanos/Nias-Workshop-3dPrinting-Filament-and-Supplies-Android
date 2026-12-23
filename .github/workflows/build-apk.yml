@@ -1,4 +1,4 @@
-name: Build & Release Debug APK
+name: Build & Release Signed APK
 
 on:
   push:
@@ -43,58 +43,48 @@ jobs:
           fi
           echo "Using Android SDK at: $SDK_ROOT"
 
-      - name: Restore cached debug keystore
-        uses: actions/cache@v4
-        with:
-          path: debug.keystore
-          key: nias-workshop-debug-keystore-v1
-
-      - name: Prepare consistent debug keystore
+      - name: Restore release keystore
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore
-            echo "Restored debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64"
-          elif [ -f debug.keystore.base64 ]; then
-            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
-          elif [ -f debug.keystore ]; then
-            echo "Restored debug.keystore from GitHub Actions cache"
-          else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "::warning::Generated debug.keystore and cached it (7-day retention). For a permanent key that never expires, add DEBUG_KEYSTORE_BASE64 to GitHub repository Secrets."
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_STORE_PASSWORD" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "ERROR: Missing one or more GitHub Secrets (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_PASSWORD)."
+            exit 1
           fi
-          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | head -n 6
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > my-upload-key.jks
+          keytool -list -keystore my-upload-key.jks -storepass "$RELEASE_STORE_PASSWORD" -alias upload | head -n 6
+          echo "Release keystore restored and verified (alias: upload)."
 
-      - name: Build Debug APK
+      - name: Build Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Prepare APK filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk Nias-Workshop-debug.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Nias-Workshop.apk
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f my-upload-key.jks
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nias-Workshop-debug-apk
-          path: Nias-Workshop-debug.apk
+          name: Nias-Workshop-release-apk
+          path: Nias-Workshop.apk
           retention-days: 30
 
       - name: Publish APK to Latest Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK (v1.6.8)
-          body: Automatically built debug APK of Nias Workshop for Android v1.6.8 (test release to verify in-app update via native ACTION_VIEW installer with FileProvider and Save APK to Downloads fallback).
+          name: Latest Release APK (v1.6.9)
+          body: Automatically built release-signed APK of Nias Workshop for Android v1.6.9 (permanent release signing via GitHub Secrets).
           make_latest: true
-          files: Nias-Workshop-debug.apk
+          files: Nias-Workshop.apk
