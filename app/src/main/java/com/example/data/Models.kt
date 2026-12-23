@@ -181,7 +181,7 @@ data class AppSettings(
 @JsonClass(generateAdapter = true)
 data class WorkshopBackup(
     val schemaVersion: Int = 2,
-    val appVersion: String = "1.6.9.5",
+    val appVersion: String = "1.6.9.6",
     val platform: String = "android",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val filaments: List<FilamentEntity> = emptyList(),

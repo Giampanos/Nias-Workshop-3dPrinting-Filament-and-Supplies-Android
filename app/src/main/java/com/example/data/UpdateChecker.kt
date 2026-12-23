@@ -21,7 +21,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.6.9.5"
+    const val CURRENT_VERSION = "1.6.9.6"
     const val REPO_URL =
         "https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android"
     const val LATEST_RELEASE_PAGE_URL = "$REPO_URL/releases/latest"
@@ -174,7 +174,58 @@ object UpdateChecker {
             apkFile.delete()
             error("Downloaded APK belongs to a different package (${archiveInfo.packageName}).")
         }
+        val installedSigs = getSigningFingerprints(context.packageManager, context.packageName, isArchive = false)
+        val archiveSigs = getSigningFingerprints(context.packageManager, apkFile.absolutePath, isArchive = true)
+        if (installedSigs.isNotEmpty() && archiveSigs.isNotEmpty() && installedSigs.intersect(archiveSigs).isEmpty()) {
+            apkFile.delete()
+            error("Signing key mismatch (e.g. switching from debug to release). Export a backup, uninstall the old app once, then install the new APK from GitHub.")
+        }
     }
+
+    private fun getSigningFingerprints(
+        pm: PackageManager,
+        target: String,
+        isArchive: Boolean,
+    ): Set<String> = runCatching {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val flag = PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+            if (isArchive) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageArchiveInfo(target, PackageManager.PackageInfoFlags.of(flag))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageArchiveInfo(target, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(target, PackageManager.PackageInfoFlags.of(flag))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(target, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            if (isArchive) {
+                pm.getPackageArchiveInfo(target, PackageManager.GET_SIGNATURES)
+            } else {
+                pm.getPackageInfo(target, PackageManager.GET_SIGNATURES)
+            }
+        } ?: return@runCatching emptySet()
+
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return@runCatching emptySet()
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: return@runCatching emptySet()
+        }
+
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        sigs.map { sig ->
+            digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }.getOrDefault(emptySet())
 
     /**
      * Launches the phone's native Package Installer UI via ACTION_VIEW + FileProvider.
@@ -301,15 +352,19 @@ object UpdateChecker {
 
     private fun findApkAssetUrl(json: JSONObject): String? {
         val assets = json.optJSONArray("assets") ?: return null
-        for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            val name = asset.optString("name", "")
-            val url = asset.optString("browser_download_url", "")
-            if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                return url
+        val apkAssets = buildList {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                val url = asset.optString("browser_download_url", "")
+                if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                    add(name to url)
+                }
             }
         }
-        return null
+        return apkAssets.firstOrNull { it.first.equals("Nias-Workshop.apk", ignoreCase = true) }?.second
+            ?: apkAssets.firstOrNull { !it.first.contains("debug", ignoreCase = true) }?.second
+            ?: apkAssets.firstOrNull()?.second
     }
 
     private fun compareVersions(a: String, b: String): Int {
