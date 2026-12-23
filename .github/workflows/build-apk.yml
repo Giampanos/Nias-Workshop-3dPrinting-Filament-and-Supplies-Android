@@ -94,7 +94,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Debug APK (v1.6.4)
-          body: Automatically built debug APK of Nias Workshop for Android v1.6.4 (fixes consistent APK signing across CI builds via debug.keystore.base64 and upgrades in-app updater to PackageInstaller session API with APK validation and clear error reporting).
+          name: Latest Debug APK (v1.6.5)
+          body: Automatically built debug APK of Nias Workshop for Android v1.6.5 (test release signed with cached debug.keystore to verify in-place self-update via PackageInstaller).
           make_latest: true
           files: Nias-Workshop-debug.apk
