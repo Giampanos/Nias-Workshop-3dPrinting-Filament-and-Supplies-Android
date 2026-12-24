@@ -81,12 +81,20 @@ jobs:
           path: Filament-and-Supplies.apk
           retention-days: 30
 
+      - name: Read app version
+        id: appver
+        run: |
+          VERSION=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$VERSION" ]; then VERSION="1.0.1"; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected version: v$VERSION"
+
       - name: Publish APK to Latest Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Filament & Supplies (v1.0)
-          body: Official release-signed APK of Filament & Supplies (Nias Workshop) for Android v1.0 (permanent release signing and in-app GitHub auto-updates).
+          name: Filament & Supplies (v${{ steps.appver.outputs.version }})
+          body: Official release-signed APK of Filament & Supplies (Nias Workshop) for Android v${{ steps.appver.outputs.version }} (permanent release signing, Google Drive sync diagnostics, and in-app GitHub auto-updates).
           make_latest: true
           files: Filament-and-Supplies.apk
 
