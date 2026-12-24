@@ -253,6 +253,7 @@ fun WorkshopApp(
                 onLogUsageClick = { f -> usageFilament = f },
                 onAddToShoppingClick = { f -> viewModel.addFilamentToShopping(f) },
                 onDeleteClick = { f -> viewModel.deleteFilament(f) },
+                onSetGroupQuantity = { group, qty -> viewModel.setFilamentGroupQuantity(group, qty) },
                 modifier = contentModifier,
             )
 
@@ -272,6 +273,7 @@ fun WorkshopApp(
                 onLogUsageClick = { r -> usageResin = r },
                 onAddToShoppingClick = { r -> viewModel.addResinToShopping(r) },
                 onDeleteClick = { r -> viewModel.deleteResin(r) },
+                onSetGroupQuantity = { group, qty -> viewModel.setResinGroupQuantity(group, qty) },
                 modifier = contentModifier,
             )
 
@@ -284,7 +286,7 @@ fun WorkshopApp(
                     editingNozzle = null
                     showNozzleDialog = true
                 },
-                onStepQty = { n, delta -> viewModel.stepNozzleQuantity(n, delta) },
+                onSetGroupQuantity = { group, qty -> viewModel.setNozzleGroupQuantity(group, qty) },
                 onEditClick = { n ->
                     editingNozzle = n
                     showNozzleDialog = true
@@ -303,11 +305,13 @@ fun WorkshopApp(
                 onEditFilament = { editingFilament = it; showFilamentDialog = true },
                 onAddFilamentToShopping = { viewModel.addFilamentToShopping(it) },
                 onDeleteFilament = { viewModel.deleteFilament(it) },
+                onSetFilamentGroupQuantity = { group, qty -> viewModel.setFilamentGroupQuantity(group, qty) },
                 onLogResinUsage = { usageResin = it },
                 onEditResin = { editingResin = it; showResinDialog = true },
                 onAddResinToShopping = { viewModel.addResinToShopping(it) },
                 onDeleteResin = { viewModel.deleteResin(it) },
-                onStepNozzleQty = { n, d -> viewModel.stepNozzleQuantity(n, d) },
+                onSetResinGroupQuantity = { group, qty -> viewModel.setResinGroupQuantity(group, qty) },
+                onSetNozzleGroupQuantity = { group, qty -> viewModel.setNozzleGroupQuantity(group, qty) },
                 onEditNozzle = { editingNozzle = it; showNozzleDialog = true },
                 onAddNozzleToShopping = { viewModel.addNozzleToShopping(it) },
                 onDeleteNozzle = { viewModel.deleteNozzle(it) },
@@ -610,7 +614,7 @@ fun WorkshopApp(
             initial = editingFilament,
             availableBrands = filamentBrands,
             defaultSpoolWeightG = state.settings.defaultSpoolWeightG,
-            onSave = { viewModel.saveFilament(it) },
+            onSave = { item, qty -> viewModel.saveFilament(item, qty) },
             onDismiss = { showFilamentDialog = false },
         )
     }
@@ -628,7 +632,7 @@ fun WorkshopApp(
             initial = editingResin,
             availableBrands = resinBrands,
             defaultBottleVolumeMl = state.settings.defaultBottleVolumeMl,
-            onSave = { viewModel.saveResin(it) },
+            onSave = { item, qty -> viewModel.saveResin(item, qty) },
             onDismiss = { showResinDialog = false },
         )
     }

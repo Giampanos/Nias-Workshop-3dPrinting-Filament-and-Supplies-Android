@@ -8,13 +8,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.FilamentEntity
+import com.example.data.FilamentGroup
 import com.example.data.FilamentSort
 import com.example.data.InventoryShowFilter
 import com.example.data.NozzleEntity
+import com.example.data.NozzleGroup
 import com.example.data.ResinEntity
+import com.example.data.ResinGroup
+import com.example.data.groupFilaments
+import com.example.data.groupNozzles
+import com.example.data.groupResins
 import com.example.ui.WorkshopUiState
 import com.example.ui.components.EmptyInventoryText
 import com.example.ui.components.FilterToolbar
@@ -31,19 +38,24 @@ fun OverviewScreen(
     onEditFilament: (FilamentEntity) -> Unit,
     onAddFilamentToShopping: (FilamentEntity) -> Unit,
     onDeleteFilament: (FilamentEntity) -> Unit,
+    onSetFilamentGroupQuantity: (FilamentGroup, Int) -> Unit,
     onLogResinUsage: (ResinEntity) -> Unit,
     onEditResin: (ResinEntity) -> Unit,
     onAddResinToShopping: (ResinEntity) -> Unit,
     onDeleteResin: (ResinEntity) -> Unit,
-    onStepNozzleQty: (NozzleEntity, Int) -> Unit,
+    onSetResinGroupQuantity: (ResinGroup, Int) -> Unit,
+    onSetNozzleGroupQuantity: (NozzleGroup, Int) -> Unit,
     onEditNozzle: (NozzleEntity) -> Unit,
     onAddNozzleToShopping: (NozzleEntity) -> Unit,
     onDeleteNozzle: (NozzleEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val filaments = state.filteredOverviewFilaments
+    val filamentGroups = remember(filaments) { filaments.groupFilaments() }
     val resins = state.filteredOverviewResins
+    val resinGroups = remember(resins) { resins.groupResins() }
     val nozzles = state.filteredOverviewNozzles
+    val nozzleGroups = remember(nozzles) { nozzles.groupNozzles() }
     val forecastMap = state.runOutForecasts.associateBy { it.filament.id }
 
     LazyColumn(
@@ -68,18 +80,22 @@ fun OverviewScreen(
                 onShowSelect = { onShowChange(InventoryShowFilter.entries[it]) },
             )
             Spacer(modifier = Modifier.height(24.dp))
-            SectionEyebrow(title = "FILAMENT", count = filaments.size)
+            SectionEyebrow(title = "FILAMENT", count = filamentGroups.size)
         }
 
-        if (filaments.isEmpty()) {
+        if (filamentGroups.isEmpty()) {
             item { EmptyInventoryText("No filament in inventory") }
         } else {
-            items(filaments, key = { "ov_f_${it.id}" }) { filament ->
+            items(filamentGroups, key = { "ov_fg_${it.key}" }) { group ->
+                val filament = group.representative
+                val groupForecast = group.items.mapNotNull { forecastMap[it.id] }.minByOrNull { it.daysRemaining }
                 FilamentItemCard(
                     filament = filament,
+                    quantity = group.quantity,
                     defaultLowThresholdG = state.settings.filamentLowStockG,
                     currencySymbol = state.settings.currencySymbol,
-                    forecast = forecastMap[filament.id],
+                    forecast = groupForecast,
+                    onQuantitySelect = { newQty -> onSetFilamentGroupQuantity(group, newQty) },
                     onLogUsage = { onLogFilamentUsage(filament) },
                     onEdit = { onEditFilament(filament) },
                     onAddToShopping = { onAddFilamentToShopping(filament) },
@@ -90,17 +106,20 @@ fun OverviewScreen(
 
         item {
             Spacer(modifier = Modifier.height(10.dp))
-            SectionEyebrow(title = "RESIN", count = resins.size)
+            SectionEyebrow(title = "RESIN", count = resinGroups.size)
         }
 
-        if (resins.isEmpty()) {
+        if (resinGroups.isEmpty()) {
             item { EmptyInventoryText("No resin in inventory") }
         } else {
-            items(resins, key = { "ov_r_${it.id}" }) { resin ->
+            items(resinGroups, key = { "ov_rg_${it.key}" }) { group ->
+                val resin = group.representative
                 ResinItemCard(
                     resin = resin,
+                    quantity = group.quantity,
                     defaultLowThresholdMl = state.settings.resinLowStockMl,
                     currencySymbol = state.settings.currencySymbol,
+                    onQuantitySelect = { newQty -> onSetResinGroupQuantity(group, newQty) },
                     onLogUsage = { onLogResinUsage(resin) },
                     onEdit = { onEditResin(resin) },
                     onAddToShopping = { onAddResinToShopping(resin) },
@@ -111,19 +130,20 @@ fun OverviewScreen(
 
         item {
             Spacer(modifier = Modifier.height(10.dp))
-            SectionEyebrow(title = "NOZZLES", count = nozzles.size)
+            SectionEyebrow(title = "NOZZLES", count = nozzleGroups.size)
         }
 
-        if (nozzles.isEmpty()) {
+        if (nozzleGroups.isEmpty()) {
             item { EmptyInventoryText("No nozzle in inventory") }
         } else {
-            items(nozzles, key = { "ov_n_${it.id}" }) { nozzle ->
+            items(nozzleGroups, key = { "ov_ng_${it.key}" }) { group ->
+                val nozzle = group.representative
                 NozzleItemCard(
                     nozzle = nozzle,
+                    quantity = group.quantity,
                     defaultLowThreshold = state.settings.nozzleLowStockQty,
                     currencySymbol = state.settings.currencySymbol,
-                    onDecrement = { onStepNozzleQty(nozzle, -1) },
-                    onIncrement = { onStepNozzleQty(nozzle, +1) },
+                    onQuantitySelect = { newQty -> onSetNozzleGroupQuantity(group, newQty) },
                     onEdit = { onEditNozzle(nozzle) },
                     onAddToShopping = { onAddNozzleToShopping(nozzle) },
                     onDelete = { onDeleteNozzle(nozzle) },

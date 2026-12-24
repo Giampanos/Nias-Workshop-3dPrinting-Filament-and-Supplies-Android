@@ -17,17 +17,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddShoppingCart
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,15 +36,18 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.InventoryShowFilter
 import com.example.data.NozzleEntity
+import com.example.data.NozzleGroup
 import com.example.data.NozzleSort
 import com.example.data.WorkshopFormat
+import com.example.data.groupNozzles
 import com.example.ui.WorkshopUiState
+import com.example.ui.components.AccentInventoryCard
 import com.example.ui.components.EmptyInventoryText
 import com.example.ui.components.FilterToolbar
 import com.example.ui.components.MintPrimaryButton
+import com.example.ui.components.QuantityDropdownButton
 import com.example.ui.components.ScreenHeaderBlock
 import com.example.ui.components.SectionEyebrow
-import com.example.ui.components.WorkshopCardContainer
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralContainer
@@ -59,13 +61,14 @@ fun NozzlesScreen(
     onSortChange: (NozzleSort) -> Unit,
     onShowChange: (InventoryShowFilter) -> Unit,
     onAddClick: () -> Unit,
-    onStepQty: (NozzleEntity, Int) -> Unit,
+    onSetGroupQuantity: (NozzleGroup, Int) -> Unit,
     onEditClick: (NozzleEntity) -> Unit,
     onAddToShoppingClick: (NozzleEntity) -> Unit,
     onDeleteClick: (NozzleEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = state.filteredNozzles
+    val groups = remember(items) { items.groupNozzles() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -95,10 +98,10 @@ fun NozzlesScreen(
                 modifier = Modifier.testTag("add_nozzle_button"),
             )
             Spacer(modifier = Modifier.height(26.dp))
-            SectionEyebrow(title = "NOZZLES", count = items.size)
+            SectionEyebrow(title = "NOZZLES", count = groups.size)
         }
 
-        if (items.isEmpty()) {
+        if (groups.isEmpty()) {
             item {
                 val emptyText = if (state.nozzles.isEmpty()) {
                     "No nozzle in inventory"
@@ -115,13 +118,14 @@ fun NozzlesScreen(
                 )
             }
         } else {
-            items(items, key = { it.id }) { nozzle ->
+            items(groups, key = { it.key }) { group ->
+                val nozzle = group.representative
                 NozzleItemCard(
                     nozzle = nozzle,
+                    quantity = group.quantity,
                     defaultLowThreshold = state.settings.nozzleLowStockQty,
                     currencySymbol = state.settings.currencySymbol,
-                    onDecrement = { onStepQty(nozzle, -1) },
-                    onIncrement = { onStepQty(nozzle, +1) },
+                    onQuantitySelect = { newQty -> onSetGroupQuantity(group, newQty) },
                     onEdit = { onEditClick(nozzle) },
                     onAddToShopping = { onAddToShoppingClick(nozzle) },
                     onDelete = { onDeleteClick(nozzle) },
@@ -137,17 +141,22 @@ fun NozzleItemCard(
     nozzle: NozzleEntity,
     defaultLowThreshold: Int,
     currencySymbol: String,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
+    onQuantitySelect: (Int) -> Unit,
     onEdit: () -> Unit,
     onAddToShopping: () -> Unit,
     onDelete: () -> Unit,
+    quantity: Int = nozzle.quantity,
 ) {
     val threshold = nozzle.lowStockThreshold ?: defaultLowThreshold
-    val isOut = nozzle.quantity <= 0
-    val isLow = !isOut && nozzle.quantity <= threshold
+    val isOut = quantity <= 0
+    val isLow = !isOut && quantity <= threshold
+    val accentColor = when {
+        isOut -> CoralDanger
+        isLow -> AmberWarning
+        else -> MaterialTheme.colorScheme.primary
+    }
 
-    WorkshopCardContainer {
+    AccentInventoryCard(accentColor = accentColor) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -224,34 +233,13 @@ fun NozzleItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDecrement) {
-                        Icon(
-                            imageVector = Icons.Outlined.Remove,
-                            contentDescription = stringResource(R.string.cd_decrement),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Text(
-                        text = "Qty: ${nozzle.quantity}",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = when {
-                            isOut -> CoralDanger
-                            isLow -> AmberWarning
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                    )
-                    IconButton(onClick = onIncrement) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.cd_increment),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                QuantityDropdownButton(
+                    quantity = quantity,
+                    onQuantitySelect = onQuantitySelect,
+                    zeroLabel = "0 (Out of stock)",
+                    zeroIsDanger = false,
+                    testTag = "nozzle_qty_dropdown_${nozzle.id}",
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onAddToShopping) {
                         Icon(

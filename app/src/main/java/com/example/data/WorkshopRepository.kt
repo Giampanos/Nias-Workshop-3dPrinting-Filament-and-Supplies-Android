@@ -44,20 +44,28 @@ class WorkshopRepository(
         maybeAutoSync()
     }
 
-    suspend fun saveFilament(item: FilamentEntity, isNew: Boolean): Long {
+    suspend fun saveFilament(item: FilamentEntity, isNew: Boolean, quantity: Int = 1): Long {
         val now = System.currentTimeMillis()
+        val qty = if (isNew) quantity.coerceIn(1, 999) else 1
         val id = dao.insertFilament(item.copy(updatedAtMillis = now))
+        if (isNew && qty > 1) {
+            dao.insertFilaments(List(qty - 1) { item.copy(id = 0L, updatedAtMillis = now) })
+        }
         if (isNew && item.price > 0.0) {
             addHistory(
                 HistoryEventEntity(
                     timestampMillis = now,
                     eventType = HistoryEventType.PURCHASE,
                     brand = item.brand,
-                    itemLabel = "${item.brand} ${item.material} (${item.colorName})",
+                    itemLabel = if (qty > 1) {
+                        "${item.brand} ${item.material} (${item.colorName}) ×$qty"
+                    } else {
+                        "${item.brand} ${item.material} (${item.colorName})"
+                    },
                     filamentId = id,
-                    gramsDelta = item.totalWeightG,
-                    spendAmount = item.price,
-                    note = "Added new spool",
+                    gramsDelta = item.totalWeightG * qty,
+                    spendAmount = item.price * qty,
+                    note = if (qty > 1) "Added $qty spools" else "Added new spool",
                 ),
             )
         }
@@ -68,6 +76,37 @@ class WorkshopRepository(
 
     suspend fun deleteFilament(item: FilamentEntity) {
         dao.deleteFilament(item)
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+    }
+
+    suspend fun setFilamentGroupQuantity(items: List<FilamentEntity>, targetQuantity: Int) {
+        if (items.isEmpty()) return
+        val newQty = targetQuantity.coerceAtLeast(0)
+        val currentQty = items.size
+        if (newQty == currentQty) return
+
+        val now = System.currentTimeMillis()
+        val template = items.first()
+        if (newQty > currentQty) {
+            val copies = List(newQty - currentQty) {
+                template.copy(id = 0L, updatedAtMillis = now)
+            }
+            dao.insertFilaments(copies)
+        } else {
+            val toDelete = items.sortedByDescending { it.id }.take(currentQty - newQty)
+            toDelete.forEach { dao.deleteFilament(it) }
+        }
+        addHistory(
+            HistoryEventEntity(
+                timestampMillis = now,
+                eventType = if (newQty > currentQty) HistoryEventType.PURCHASE else HistoryEventType.USE,
+                brand = template.brand,
+                itemLabel = "${template.brand} ${template.material} (${template.colorName})",
+                filamentId = template.id,
+                note = "Spool quantity $currentQty → $newQty (${WorkshopFormat.grams(template.remainingWeightG)} each)",
+            ),
+        )
         saveLocalAutoBackup("auto")
         maybeAutoSync()
     }
@@ -105,20 +144,28 @@ class WorkshopRepository(
         maybeAutoSync()
     }
 
-    suspend fun saveResin(item: ResinEntity, isNew: Boolean): Long {
+    suspend fun saveResin(item: ResinEntity, isNew: Boolean, quantity: Int = 1): Long {
         val now = System.currentTimeMillis()
+        val qty = if (isNew) quantity.coerceIn(1, 999) else 1
         val id = dao.insertResin(item.copy(updatedAtMillis = now))
+        if (isNew && qty > 1) {
+            dao.insertResins(List(qty - 1) { item.copy(id = 0L, updatedAtMillis = now) })
+        }
         if (isNew && item.price > 0.0) {
             addHistory(
                 HistoryEventEntity(
                     timestampMillis = now,
                     eventType = HistoryEventType.PURCHASE,
                     brand = item.brand,
-                    itemLabel = "${item.brand} ${item.resinType} (${item.colorName})",
+                    itemLabel = if (qty > 1) {
+                        "${item.brand} ${item.resinType} (${item.colorName}) ×$qty"
+                    } else {
+                        "${item.brand} ${item.resinType} (${item.colorName})"
+                    },
                     resinId = id,
-                    mlDelta = item.totalVolumeMl,
-                    spendAmount = item.price,
-                    note = "Added new resin bottle",
+                    mlDelta = item.totalVolumeMl * qty,
+                    spendAmount = item.price * qty,
+                    note = if (qty > 1) "Added $qty resin bottles" else "Added new resin bottle",
                 ),
             )
         }
@@ -129,6 +176,37 @@ class WorkshopRepository(
 
     suspend fun deleteResin(item: ResinEntity) {
         dao.deleteResin(item)
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+    }
+
+    suspend fun setResinGroupQuantity(items: List<ResinEntity>, targetQuantity: Int) {
+        if (items.isEmpty()) return
+        val newQty = targetQuantity.coerceAtLeast(0)
+        val currentQty = items.size
+        if (newQty == currentQty) return
+
+        val now = System.currentTimeMillis()
+        val template = items.first()
+        if (newQty > currentQty) {
+            val copies = List(newQty - currentQty) {
+                template.copy(id = 0L, updatedAtMillis = now)
+            }
+            dao.insertResins(copies)
+        } else {
+            val toDelete = items.sortedByDescending { it.id }.take(currentQty - newQty)
+            toDelete.forEach { dao.deleteResin(it) }
+        }
+        addHistory(
+            HistoryEventEntity(
+                timestampMillis = now,
+                eventType = if (newQty > currentQty) HistoryEventType.PURCHASE else HistoryEventType.RESIN,
+                brand = template.brand,
+                itemLabel = "${template.brand} ${template.resinType} (${template.colorName})",
+                resinId = template.id,
+                note = "Bottle quantity $currentQty → $newQty (${WorkshopFormat.ml(template.remainingVolumeMl)} each)",
+            ),
+        )
         saveLocalAutoBackup("auto")
         maybeAutoSync()
     }
@@ -204,6 +282,31 @@ class WorkshopRepository(
 
     suspend fun deleteNozzle(item: NozzleEntity) {
         dao.deleteNozzle(item)
+        saveLocalAutoBackup("auto")
+        maybeAutoSync()
+    }
+
+    suspend fun setNozzleGroupQuantity(items: List<NozzleEntity>, targetQuantity: Int) {
+        if (items.isEmpty()) return
+        val newQty = targetQuantity.coerceAtLeast(0)
+        val currentQty = items.sumOf { it.quantity }
+        if (newQty == currentQty && items.size == 1) return
+
+        val now = System.currentTimeMillis()
+        val primary = items.first()
+        dao.updateNozzle(primary.copy(quantity = newQty, updatedAtMillis = now))
+        if (items.size > 1) {
+            items.drop(1).forEach { dao.deleteNozzle(it) }
+        }
+        addHistory(
+            HistoryEventEntity(
+                timestampMillis = now,
+                eventType = HistoryEventType.NOZZLE,
+                brand = primary.printerBrand,
+                itemLabel = "${primary.printerBrand} ${primary.system} ${WorkshopFormat.mm(primary.diameterMm)} ${primary.material}",
+                note = "Quantity $currentQty → $newQty",
+            ),
+        )
         saveLocalAutoBackup("auto")
         maybeAutoSync()
     }

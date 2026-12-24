@@ -13,6 +13,7 @@ import com.example.data.BackupSyncManager
 import com.example.data.BrandUsage
 import com.example.data.DriveAuthResult
 import com.example.data.FilamentEntity
+import com.example.data.FilamentGroup
 import com.example.data.FilamentSort
 import com.example.data.GoogleDriveSyncManager
 import com.example.data.HistoryEventEntity
@@ -24,8 +25,10 @@ import com.example.data.MonthlySpend
 import com.example.data.MonthlyUsage
 import com.example.data.NavDestination
 import com.example.data.NozzleEntity
+import com.example.data.NozzleGroup
 import com.example.data.NozzleSort
 import com.example.data.ResinEntity
+import com.example.data.ResinGroup
 import com.example.data.ResinSort
 import com.example.data.RunOutForecast
 import com.example.data.SettingsStore
@@ -490,13 +493,20 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Filament CRUD
-    fun saveFilament(item: FilamentEntity) {
+    fun saveFilament(item: FilamentEntity, quantity: Int = 1) {
         val isNew = item.id == 0L
+        val qty = if (isNew) quantity.coerceIn(1, 999) else 1
         viewModelScope.launch {
             pushUndo(if (isNew) "Add ${item.brand} ${item.material}" else "Edit ${item.brand} ${item.material}")
-            repository.saveFilament(item, isNew)
+            repository.saveFilament(item, isNew, qty)
             refreshLocalBackups()
-            emit(if (isNew) "Added spool to inventory." else "Updated spool.")
+            emit(
+                when {
+                    !isNew -> "Updated spool."
+                    qty > 1 -> "Added $qty spools to inventory."
+                    else -> "Added spool to inventory."
+                },
+            )
         }
     }
 
@@ -506,6 +516,23 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             repository.deleteFilament(item)
             refreshLocalBackups()
             emit("Removed spool from inventory.")
+        }
+    }
+
+    fun setFilamentGroupQuantity(group: FilamentGroup, targetQuantity: Int) {
+        val clamped = targetQuantity.coerceAtLeast(0)
+        if (clamped == group.quantity) return
+        val rep = group.representative
+        viewModelScope.launch {
+            pushUndo("Set ${rep.brand} ${rep.material} qty to $clamped")
+            repository.setFilamentGroupQuantity(group.items, clamped)
+            refreshLocalBackups()
+            val msg = if (clamped == 0) {
+                "Removed ${rep.brand} ${rep.material} (${rep.colorName}) spools."
+            } else {
+                "Updated ${rep.brand} ${rep.material} quantity to $clamped."
+            }
+            emit(msg)
         }
     }
 
@@ -541,13 +568,20 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Resin CRUD
-    fun saveResin(item: ResinEntity) {
+    fun saveResin(item: ResinEntity, quantity: Int = 1) {
         val isNew = item.id == 0L
+        val qty = if (isNew) quantity.coerceIn(1, 999) else 1
         viewModelScope.launch {
             pushUndo(if (isNew) "Add ${item.brand} ${item.resinType}" else "Edit ${item.brand} ${item.resinType}")
-            repository.saveResin(item, isNew)
+            repository.saveResin(item, isNew, qty)
             refreshLocalBackups()
-            emit(if (isNew) "Added resin bottle to inventory." else "Updated resin bottle.")
+            emit(
+                when {
+                    !isNew -> "Updated resin bottle."
+                    qty > 1 -> "Added $qty resin bottles to inventory."
+                    else -> "Added resin bottle to inventory."
+                },
+            )
         }
     }
 
@@ -557,6 +591,23 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             repository.deleteResin(item)
             refreshLocalBackups()
             emit("Removed resin bottle from inventory.")
+        }
+    }
+
+    fun setResinGroupQuantity(group: ResinGroup, targetQuantity: Int) {
+        val clamped = targetQuantity.coerceAtLeast(0)
+        if (clamped == group.quantity) return
+        val rep = group.representative
+        viewModelScope.launch {
+            pushUndo("Set ${rep.brand} ${rep.resinType} qty to $clamped")
+            repository.setResinGroupQuantity(group.items, clamped)
+            refreshLocalBackups()
+            val msg = if (clamped == 0) {
+                "Removed ${rep.brand} ${rep.resinType} (${rep.colorName}) bottles."
+            } else {
+                "Updated ${rep.brand} ${rep.resinType} quantity to $clamped."
+            }
+            emit(msg)
         }
     }
 
@@ -614,6 +665,18 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             repository.deleteNozzle(item)
             refreshLocalBackups()
             emit("Removed nozzle from inventory.")
+        }
+    }
+
+    fun setNozzleGroupQuantity(group: NozzleGroup, targetQuantity: Int) {
+        val clamped = targetQuantity.coerceAtLeast(0)
+        if (clamped == group.quantity && group.items.size == 1) return
+        val rep = group.representative
+        viewModelScope.launch {
+            pushUndo("Set ${rep.printerBrand} ${WorkshopFormat.mm(rep.diameterMm)} nozzle qty to $clamped")
+            repository.setNozzleGroupQuantity(group.items, clamped)
+            refreshLocalBackups()
+            emit("Updated ${rep.printerBrand} ${rep.system} nozzle quantity to $clamped.")
         }
     }
 

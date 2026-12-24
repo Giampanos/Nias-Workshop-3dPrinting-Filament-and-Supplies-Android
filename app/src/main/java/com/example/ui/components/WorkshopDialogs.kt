@@ -427,7 +427,7 @@ fun AddEditFilamentDialog(
     initial: FilamentEntity?,
     availableBrands: List<String>,
     defaultSpoolWeightG: Double,
-    onSave: (FilamentEntity) -> Unit,
+    onSave: (FilamentEntity, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
@@ -435,6 +435,7 @@ fun AddEditFilamentDialog(
     var colorName by remember { mutableStateOf(initial?.colorName.orEmpty()) }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: "#5CE6B4") }
     var diameter by remember { mutableStateOf(initial?.diameterMm ?: 1.75) }
+    var quantity by remember { mutableStateOf("1") }
     var totalWeight by remember { mutableStateOf((initial?.totalWeightG ?: defaultSpoolWeightG).toInt().toString()) }
     var remainingWeight by remember { mutableStateOf((initial?.remainingWeightG ?: defaultSpoolWeightG).toInt().toString()) }
     var price by remember { mutableStateOf(initial?.price?.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -538,17 +539,31 @@ fun AddEditFilamentDialog(
         }
         Spacer(modifier = Modifier.height(10.dp))
 
-        WorkshopDropdownSelector(
-            label = "Diameter",
-            value = "$diameter mm",
-            options = FilamentDiameters.map { "$it mm" },
-            placeholder = "Select diameter...",
-            allowCustom = false,
-            onValueChange = { picked ->
-                diameter = picked.removeSuffix(" mm").toDoubleOrNull() ?: 1.75
-            },
-            testTag = "filament_diameter_dropdown",
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            WorkshopDropdownSelector(
+                label = "Diameter",
+                value = "$diameter mm",
+                options = FilamentDiameters.map { "$it mm" },
+                placeholder = "Select diameter...",
+                allowCustom = false,
+                onValueChange = { picked ->
+                    diameter = picked.removeSuffix(" mm").toDoubleOrNull() ?: 1.75
+                },
+                testTag = "filament_diameter_dropdown",
+                modifier = if (initial == null) Modifier.weight(0.6f) else Modifier.fillMaxWidth(),
+            )
+            if (initial == null) {
+                OutlinedTextField(
+                    value = quantity,
+                    onValueChange = { raw -> quantity = raw.filter { it.isDigit() }.take(3) },
+                    label = { Text("Quantity") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = workshopFieldColors(),
+                    modifier = Modifier.weight(0.4f).testTag("filament_quantity_input"),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -644,6 +659,7 @@ fun AddEditFilamentDialog(
                     }
                     val totalG = totalWeight.toDoubleOrNull()?.coerceAtLeast(1.0) ?: defaultSpoolWeightG
                     val remG = remainingWeight.toDoubleOrNull()?.coerceIn(0.0, totalG) ?: totalG
+                    val qty = if (initial == null) quantity.toIntOrNull()?.coerceIn(1, 999) ?: 1 else 1
                     onSave(
                         FilamentEntity(
                             id = initial?.id ?: 0L,
@@ -660,6 +676,7 @@ fun AddEditFilamentDialog(
                             purchaseDate = purchaseDate.trim(),
                             notes = notes.trim(),
                         ),
+                        qty,
                     )
                     onDismiss()
                 },

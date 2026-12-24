@@ -276,3 +276,81 @@ val PresetFilamentColors = listOf(
 
 val FilamentDiameters = listOf(1.75, 2.85)
 
+data class FilamentGroup(
+    val key: String,
+    val representative: FilamentEntity,
+    val items: List<FilamentEntity>,
+) {
+    val quantity: Int get() = items.size
+}
+
+/**
+ * Groups identical filament spools (same brand, material, color, diameter, total spool weight,
+ * and remaining grams) into a single card. Spools with different grams stay in separate cards.
+ */
+fun List<FilamentEntity>.groupFilaments(): List<FilamentGroup> {
+    return groupBy { f ->
+        val remRounded = kotlin.math.round(f.remainingWeightG * 100.0).toLong()
+        val totalRounded = kotlin.math.round(f.totalWeightG * 100.0).toLong()
+        val diaRounded = kotlin.math.round(f.diameterMm * 100.0).toLong()
+        "${f.brand.trim().lowercase()}|${f.material.trim().lowercase()}|${f.colorName.trim().lowercase()}|$diaRounded|$totalRounded|$remRounded"
+    }.entries.map { (key, list) ->
+        FilamentGroup(
+            key = key,
+            representative = list.first(),
+            items = list,
+        )
+    }
+}
+
+data class ResinGroup(
+    val key: String,
+    val representative: ResinEntity,
+    val items: List<ResinEntity>,
+) {
+    val quantity: Int get() = items.size
+}
+
+/**
+ * Groups identical resin bottles (same brand, type, color, wavelength, bottle volume,
+ * and remaining mL) into a single card. Bottles with different mL stay in separate cards.
+ */
+fun List<ResinEntity>.groupResins(): List<ResinGroup> {
+    return groupBy { r ->
+        val remRounded = kotlin.math.round(r.remainingVolumeMl * 100.0).toLong()
+        val totalRounded = kotlin.math.round(r.totalVolumeMl * 100.0).toLong()
+        "${r.brand.trim().lowercase()}|${r.resinType.trim().lowercase()}|${r.colorName.trim().lowercase()}|${r.wavelengthNm}|$totalRounded|$remRounded"
+    }.entries.map { (key, list) ->
+        ResinGroup(
+            key = key,
+            representative = list.first(),
+            items = list,
+        )
+    }
+}
+
+data class NozzleGroup(
+    val key: String,
+    val representative: NozzleEntity,
+    val items: List<NozzleEntity>,
+) {
+    val quantity: Int get() = items.sumOf { it.quantity }
+}
+
+/**
+ * Groups identical nozzles (same printer brand, system, diameter, and material) into one card
+ * summing quantities across duplicate entries.
+ */
+fun List<NozzleEntity>.groupNozzles(): List<NozzleGroup> {
+    return groupBy { n ->
+        val diaRounded = kotlin.math.round(n.diameterMm * 100.0).toLong()
+        "${n.printerBrand.trim().lowercase()}|${n.system.trim().lowercase()}|$diaRounded|${n.material.trim().lowercase()}"
+    }.entries.map { (key, list) ->
+        NozzleGroup(
+            key = key,
+            representative = list.first(),
+            items = list,
+        )
+    }
+}
+

@@ -32,7 +32,7 @@ fun AddEditResinDialog(
     initial: ResinEntity?,
     availableBrands: List<String>,
     defaultBottleVolumeMl: Double,
-    onSave: (ResinEntity) -> Unit,
+    onSave: (ResinEntity, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
@@ -40,6 +40,7 @@ fun AddEditResinDialog(
     var colorName by remember { mutableStateOf(initial?.colorName.orEmpty()) }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: "#80878F") }
     var wavelengthNm by remember { mutableStateOf(initial?.wavelengthNm ?: 405) }
+    var quantity by remember { mutableStateOf("1") }
     var totalVolume by remember { mutableStateOf((initial?.totalVolumeMl ?: defaultBottleVolumeMl).toInt().toString()) }
     var remainingVolume by remember { mutableStateOf((initial?.remainingVolumeMl ?: defaultBottleVolumeMl).toInt().toString()) }
     var price by remember { mutableStateOf(initial?.price?.takeIf { it > 0.0 }?.toString().orEmpty()) }
@@ -184,16 +185,28 @@ fun AddEditResinDialog(
         }
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = price,
-                onValueChange = { price = it },
-                label = { Text("Price") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                colors = workshopFieldColors(),
-                modifier = Modifier.weight(1f),
-            )
+        if (initial == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = quantity,
+                    onValueChange = { raw -> quantity = raw.filter { it.isDigit() }.take(3) },
+                    label = { Text("Quantity") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = workshopFieldColors(),
+                    modifier = Modifier.weight(1f).testTag("resin_quantity_input"),
+                )
+                OutlinedTextField(
+                    value = price,
+                    onValueChange = { price = it },
+                    label = { Text("Price (each)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    colors = workshopFieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
                 value = lowAlert,
                 onValueChange = { lowAlert = it },
@@ -202,10 +215,33 @@ fun AddEditResinDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 colors = workshopFieldColors(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(modifier = Modifier.height(10.dp))
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = price,
+                    onValueChange = { price = it },
+                    label = { Text("Price") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    colors = workshopFieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = lowAlert,
+                    onValueChange = { lowAlert = it },
+                    label = { Text("Low alert (mL)") },
+                    placeholder = { Text("Default") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = workshopFieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
         }
-        Spacer(modifier = Modifier.height(10.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
@@ -261,6 +297,7 @@ fun AddEditResinDialog(
                         ?: defaultBottleVolumeMl
                     val rem = remainingVolume.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, maxOf(total, 100000.0))
                         ?: total
+                    val qty = if (initial == null) quantity.toIntOrNull()?.coerceIn(1, 999) ?: 1 else 1
                     onSave(
                         ResinEntity(
                             id = initial?.id ?: 0L,
@@ -277,6 +314,7 @@ fun AddEditResinDialog(
                             purchaseDate = purchaseDate.trim(),
                             notes = notes.trim(),
                         ),
+                        qty,
                     )
                     onDismiss()
                 },

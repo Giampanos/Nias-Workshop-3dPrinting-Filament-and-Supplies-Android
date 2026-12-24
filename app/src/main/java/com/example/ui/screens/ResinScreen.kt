@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,15 +41,18 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.InventoryShowFilter
 import com.example.data.ResinEntity
+import com.example.data.ResinGroup
 import com.example.data.ResinSort
 import com.example.data.WorkshopFormat
+import com.example.data.groupResins
 import com.example.ui.WorkshopUiState
+import com.example.ui.components.AccentInventoryCard
 import com.example.ui.components.EmptyInventoryText
 import com.example.ui.components.FilterToolbar
 import com.example.ui.components.MintPrimaryButton
+import com.example.ui.components.QuantityDropdownButton
 import com.example.ui.components.ScreenHeaderBlock
 import com.example.ui.components.SectionEyebrow
-import com.example.ui.components.WorkshopCardContainer
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
@@ -67,9 +71,11 @@ fun ResinScreen(
     onLogUsageClick: (ResinEntity) -> Unit,
     onAddToShoppingClick: (ResinEntity) -> Unit,
     onDeleteClick: (ResinEntity) -> Unit,
+    onSetGroupQuantity: (ResinGroup, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = state.filteredResins
+    val groups = remember(items) { items.groupResins() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -99,10 +105,10 @@ fun ResinScreen(
                 modifier = Modifier.testTag("add_resin_button"),
             )
             Spacer(modifier = Modifier.height(26.dp))
-            SectionEyebrow(title = "RESIN", count = items.size)
+            SectionEyebrow(title = "RESIN", count = groups.size)
         }
 
-        if (items.isEmpty()) {
+        if (groups.isEmpty()) {
             item {
                 val emptyText = if (state.resins.isEmpty()) {
                     "No resin in inventory"
@@ -119,11 +125,14 @@ fun ResinScreen(
                 )
             }
         } else {
-            items(items, key = { it.id }) { resin ->
+            items(groups, key = { it.key }) { group ->
+                val resin = group.representative
                 ResinItemCard(
                     resin = resin,
+                    quantity = group.quantity,
                     defaultLowThresholdMl = state.settings.resinLowStockMl,
                     currencySymbol = state.settings.currencySymbol,
+                    onQuantitySelect = { newQty -> onSetGroupQuantity(group, newQty) },
                     onLogUsage = { onLogUsageClick(resin) },
                     onEdit = { onEditClick(resin) },
                     onAddToShopping = { onAddToShoppingClick(resin) },
@@ -144,6 +153,8 @@ fun ResinItemCard(
     onEdit: () -> Unit,
     onAddToShopping: () -> Unit,
     onDelete: () -> Unit,
+    quantity: Int = 1,
+    onQuantitySelect: ((Int) -> Unit)? = null,
 ) {
     val threshold = resin.lowStockThresholdMl ?: defaultLowThresholdMl
     val ratio = if (resin.totalVolumeMl > 0.0) {
@@ -159,7 +170,7 @@ fun ResinItemCard(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    WorkshopCardContainer {
+    AccentInventoryCard(accentColor = barColor) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -202,7 +213,11 @@ fun ResinItemCard(
                         color = barColor,
                     )
                     Text(
-                        text = "of ${WorkshopFormat.ml(resin.totalVolumeMl)}",
+                        text = if (quantity > 1) {
+                            "of ${WorkshopFormat.ml(resin.totalVolumeMl)} ea"
+                        } else {
+                            "of ${WorkshopFormat.ml(resin.totalVolumeMl)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                     )
@@ -225,6 +240,13 @@ fun ResinItemCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (quantity > 1) {
+                    Text(
+                        text = "${WorkshopFormat.ml(resin.remainingVolumeMl * quantity)} total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (resin.price > 0.0) {
                     Text(
                         text = WorkshopFormat.money(resin.price, currencySymbol),
@@ -258,52 +280,68 @@ fun ResinItemCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = onLogUsage,
-                    modifier = Modifier.testTag("resin_log_usage_${resin.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WaterDrop,
-                        contentDescription = stringResource(R.string.cd_log_resin_usage),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                if (onQuantitySelect != null) {
+                    QuantityDropdownButton(
+                        quantity = quantity,
+                        onQuantitySelect = onQuantitySelect,
+                        zeroLabel = "0 (Remove all)",
+                        zeroIsDanger = true,
+                        testTag = "resin_qty_dropdown_${resin.id}",
                     )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
-                IconButton(
-                    onClick = onAddToShopping,
-                    modifier = Modifier.testTag("resin_add_shopping_${resin.id}"),
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AddShoppingCart,
-                        contentDescription = stringResource(R.string.cd_add_to_shopping),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.testTag("resin_edit_${resin.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.cd_edit),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("resin_delete_${resin.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    IconButton(
+                        onClick = onLogUsage,
+                        modifier = Modifier.testTag("resin_log_usage_${resin.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WaterDrop,
+                            contentDescription = stringResource(R.string.cd_log_resin_usage),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onAddToShopping,
+                        modifier = Modifier.testTag("resin_add_shopping_${resin.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddShoppingCart,
+                            contentDescription = stringResource(R.string.cd_add_to_shopping),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.testTag("resin_edit_${resin.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.cd_edit),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("resin_delete_${resin.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.cd_delete),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

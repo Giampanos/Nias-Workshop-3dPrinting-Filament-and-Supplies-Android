@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,17 +42,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.FilamentEntity
+import com.example.data.FilamentGroup
 import com.example.data.FilamentSort
 import com.example.data.InventoryShowFilter
 import com.example.data.RunOutForecast
 import com.example.data.WorkshopFormat
+import com.example.data.groupFilaments
 import com.example.ui.WorkshopUiState
+import com.example.ui.components.AccentInventoryCard
 import com.example.ui.components.EmptyInventoryText
 import com.example.ui.components.FilterToolbar
 import com.example.ui.components.MintPrimaryButton
+import com.example.ui.components.QuantityDropdownButton
 import com.example.ui.components.ScreenHeaderBlock
 import com.example.ui.components.SectionEyebrow
-import com.example.ui.components.WorkshopCardContainer
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
@@ -70,9 +74,11 @@ fun FilamentScreen(
     onLogUsageClick: (FilamentEntity) -> Unit,
     onAddToShoppingClick: (FilamentEntity) -> Unit,
     onDeleteClick: (FilamentEntity) -> Unit,
+    onSetGroupQuantity: (FilamentGroup, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = state.filteredFilaments
+    val groups = remember(items) { items.groupFilaments() }
     val forecastMap = state.runOutForecasts.associateBy { it.filament.id }
 
     LazyColumn(
@@ -103,10 +109,10 @@ fun FilamentScreen(
                 modifier = Modifier.testTag("add_filament_button"),
             )
             Spacer(modifier = Modifier.height(26.dp))
-            SectionEyebrow(title = "FILAMENT", count = items.size)
+            SectionEyebrow(title = "FILAMENT", count = groups.size)
         }
 
-        if (items.isEmpty()) {
+        if (groups.isEmpty()) {
             item {
                 val emptyText = if (state.filaments.isEmpty()) {
                     "No filament in inventory"
@@ -123,12 +129,16 @@ fun FilamentScreen(
                 )
             }
         } else {
-            items(items, key = { it.id }) { filament ->
+            items(groups, key = { it.key }) { group ->
+                val filament = group.representative
+                val groupForecast = group.items.mapNotNull { forecastMap[it.id] }.minByOrNull { it.daysRemaining }
                 FilamentItemCard(
                     filament = filament,
+                    quantity = group.quantity,
                     defaultLowThresholdG = state.settings.filamentLowStockG,
                     currencySymbol = state.settings.currencySymbol,
-                    forecast = forecastMap[filament.id],
+                    forecast = groupForecast,
+                    onQuantitySelect = { newQty -> onSetGroupQuantity(group, newQty) },
                     onLogUsage = { onLogUsageClick(filament) },
                     onEdit = { onEditClick(filament) },
                     onAddToShopping = { onAddToShoppingClick(filament) },
@@ -150,6 +160,8 @@ fun FilamentItemCard(
     onEdit: () -> Unit,
     onAddToShopping: () -> Unit,
     onDelete: () -> Unit,
+    quantity: Int = 1,
+    onQuantitySelect: ((Int) -> Unit)? = null,
 ) {
     val threshold = filament.lowStockThresholdG ?: defaultLowThresholdG
     val ratio = if (filament.totalWeightG > 0.0) {
@@ -165,7 +177,7 @@ fun FilamentItemCard(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    WorkshopCardContainer {
+    AccentInventoryCard(accentColor = barColor) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -208,7 +220,11 @@ fun FilamentItemCard(
                         color = barColor,
                     )
                     Text(
-                        text = "of ${WorkshopFormat.grams(filament.totalWeightG)}",
+                        text = if (quantity > 1) {
+                            "of ${WorkshopFormat.grams(filament.totalWeightG)} ea"
+                        } else {
+                            "of ${WorkshopFormat.grams(filament.totalWeightG)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                     )
@@ -231,6 +247,13 @@ fun FilamentItemCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (quantity > 1) {
+                    Text(
+                        text = "${WorkshopFormat.grams(filament.remainingWeightG * quantity)} total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (filament.price > 0.0) {
                     Text(
                         text = WorkshopFormat.money(filament.price, currencySymbol),
@@ -264,40 +287,56 @@ fun FilamentItemCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onLogUsage) {
-                    Icon(
-                        imageVector = Icons.Outlined.Scale,
-                        contentDescription = stringResource(R.string.cd_log_usage),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                if (onQuantitySelect != null) {
+                    QuantityDropdownButton(
+                        quantity = quantity,
+                        onQuantitySelect = onQuantitySelect,
+                        zeroLabel = "0 (Remove all)",
+                        zeroIsDanger = true,
+                        testTag = "filament_qty_dropdown_button",
                     )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
-                IconButton(onClick = onAddToShopping) {
-                    Icon(
-                        imageVector = Icons.Outlined.AddShoppingCart,
-                        contentDescription = stringResource(R.string.cd_add_to_shopping),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.cd_edit),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onLogUsage) {
+                        Icon(
+                            imageVector = Icons.Outlined.Scale,
+                            contentDescription = stringResource(R.string.cd_log_usage),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = onAddToShopping) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddShoppingCart,
+                            contentDescription = stringResource(R.string.cd_add_to_shopping),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.cd_edit),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.cd_delete),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
