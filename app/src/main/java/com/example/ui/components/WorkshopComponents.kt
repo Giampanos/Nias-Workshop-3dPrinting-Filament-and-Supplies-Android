@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -162,20 +163,28 @@ fun WorkshopSidebar(
             modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NavDestination.entries.forEach { dest ->
-                val selected = dest == current
-                SidebarNavItem(
-                    label = dest.label,
-                    icon = navIcon(dest),
-                    selected = selected,
-                    onClick = { onSelect(dest) },
-                    testTag = "nav_${dest.name.lowercase()}",
-                )
-            }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NavDestination.entries
+                .filter { it != NavDestination.ABOUT }
+                .forEach { dest ->
+                    val selected = dest == current
+                    SidebarNavItem(
+                        label = dest.label,
+                        icon = navIcon(dest),
+                        selected = selected,
+                        onClick = { onSelect(dest) },
+                        testTag = "nav_${dest.name.lowercase()}",
+                    )
+                }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SidebarNavItem(
@@ -191,6 +200,13 @@ fun WorkshopSidebar(
                 selected = false,
                 onClick = onOpenSettings,
                 testTag = "sidebar_settings_button",
+            )
+            SidebarNavItem(
+                label = NavDestination.ABOUT.label,
+                icon = navIcon(NavDestination.ABOUT),
+                selected = current == NavDestination.ABOUT,
+                onClick = { onSelect(NavDestination.ABOUT) },
+                testTag = "nav_${NavDestination.ABOUT.name.lowercase()}",
             )
         }
 

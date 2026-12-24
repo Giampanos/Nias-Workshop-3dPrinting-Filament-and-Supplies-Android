@@ -6,13 +6,13 @@
 
 [![Android APK](https://img.shields.io/badge/Android-APK-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/download/latest/Filament-and-Supplies.apk)
 [![Windows EXE](https://img.shields.io/badge/Windows-EXE-2ea44f?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies)
-[![Latest release](https://img.shields.io/badge/release-v1.0.4-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.0.5-blue?style=for-the-badge)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/releases/latest)
 [![Build](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies-Android/actions)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 
 An offline-first Android companion app for tracking **3D-printing filament spools, SLA/MSLA resin bottles, spare nozzles, shopping lists, and usage history**—built with **Kotlin, Jetpack Compose, Material 3, and Room**.
 
-Version **1.0.4**. No developer backend servers, no ads, no tracking, and optional **direct two-way Google Drive sync** with the [companion Windows `.NET` desktop app](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies)—with zero extra helper apps needed on Android.
+Version **1.0.5**. No developer backend servers, no ads, no tracking, and optional **direct two-way Google Drive sync** with the [companion Windows `.NET` desktop app](https://github.com/Giampanos/Nias-Workshop-3dPrinting-Filament-and-Supplies)—with zero extra helper apps needed on Android.
 
 ![Nias Workshop hero banner featuring a matte black filament spool, translucent resin bottle, and brass hotend nozzle with mint emerald accents](screenshots/hero-banner.jpg)
 
