@@ -179,16 +179,26 @@ fun WorkshopApp(
         if (result.resultCode == Activity.RESULT_OK && activity != null) {
             when (val extracted = GoogleDriveSyncManager.extractTokenFromIntent(activity, result.data)) {
                 is DriveAuthResult.Token -> dispatchDriveToken(pendingDriveAction, extracted.accessToken)
-                is DriveAuthResult.Error -> viewModel.emitMessage(extracted.message)
-                is DriveAuthResult.NeedsResolution -> viewModel.emitMessage("Additional Google permission required.")
+                is DriveAuthResult.Error -> {
+                    viewModel.setDriveStatus(extracted.message, isError = true)
+                    viewModel.emitMessage(extracted.message)
+                }
+                is DriveAuthResult.NeedsResolution -> {
+                    val msg = "Additional Google permission required."
+                    viewModel.setDriveStatus(msg, isError = true)
+                    viewModel.emitMessage(msg)
+                }
             }
         } else {
-            viewModel.emitMessage("Google Drive sign-in cancelled.")
+            val msg = "Google Drive sign-in cancelled."
+            viewModel.setDriveStatus(msg, isError = true)
+            viewModel.emitMessage(msg)
         }
     }
 
     val runDriveAction: (String) -> Unit = { action ->
         pendingDriveAction = action
+        viewModel.setDriveStatus("Connecting to Google Drive...", isError = false)
         scope.launch {
             when (val auth = GoogleDriveSyncManager.authorize(context)) {
                 is DriveAuthResult.Token -> dispatchDriveToken(action, auth.accessToken)
@@ -196,10 +206,15 @@ fun WorkshopApp(
                     runCatching {
                         driveAuthLauncher.launch(IntentSenderRequest.Builder(auth.pendingIntent).build())
                     }.onFailure { err ->
-                        viewModel.emitMessage("Could not open Google sign-in: ${err.message ?: "unknown error"}")
+                        val msg = "Could not open Google sign-in: ${err.message ?: "unknown error"}"
+                        viewModel.setDriveStatus(msg, isError = true)
+                        viewModel.emitMessage(msg)
                     }
                 }
-                is DriveAuthResult.Error -> viewModel.emitMessage(auth.message)
+                is DriveAuthResult.Error -> {
+                    viewModel.setDriveStatus(auth.message, isError = true)
+                    viewModel.emitMessage(auth.message)
+                }
             }
         }
     }
@@ -660,6 +675,8 @@ fun WorkshopApp(
         BackupsSyncDialog(
             settings = state.settings,
             isDriveSyncing = state.isDriveSyncing,
+            driveStatusMessage = state.driveStatusMessage,
+            driveStatusIsError = state.driveStatusIsError,
             localBackups = state.localBackups,
             onConnectDrive = { runDriveAction("sync") },
             onDriveSyncNow = { runDriveAction("sync") },

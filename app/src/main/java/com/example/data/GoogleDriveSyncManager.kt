@@ -122,8 +122,9 @@ object GoogleDriveSyncManager {
                     .header("Authorization", "Bearer $accessToken")
                     .build()
                 client.newCall(listReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Drive folder lookup failed (HTTP ${resp.code}).")
-                    val files = JSONObject(resp.body?.string().orEmpty()).optJSONArray("files")
+                    val bodyText = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseHttpError("Drive folder lookup failed", resp.code, bodyText))
+                    val files = JSONObject(bodyText).optJSONArray("files")
                     if (files != null && files.length() > 0) {
                         return@runCatching files.getJSONObject(0).getString("id")
                     }
@@ -139,8 +140,9 @@ object GoogleDriveSyncManager {
                     .post(createJson.toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 client.newCall(createReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Could not create Drive folder (HTTP ${resp.code}).")
-                    JSONObject(resp.body?.string().orEmpty()).getString("id")
+                    val bodyText = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseHttpError("Could not create Drive folder", resp.code, bodyText))
+                    JSONObject(bodyText).getString("id")
                 }
             }
         }
@@ -170,8 +172,9 @@ object GoogleDriveSyncManager {
                 .header("Authorization", "Bearer $accessToken")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Drive file search failed (HTTP ${resp.code}).")
-                val files = JSONObject(resp.body?.string().orEmpty()).optJSONArray("files")
+                val bodyText = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error(parseHttpError("Drive file search failed", resp.code, bodyText))
+                val files = JSONObject(bodyText).optJSONArray("files")
                 if (files != null && files.length() > 0) {
                     val first = files.getJSONObject(0)
                     val id = first.getString("id")
@@ -191,7 +194,7 @@ object GoogleDriveSyncManager {
         jsonContent: String,
     ): Result<DriveFileMeta> = withContext(Dispatchers.IO) {
         runCatching {
-            val existing = findSyncFileMetadata(accessToken, cachedFolderId, cachedFileId).getOrNull()
+            val existing = findSyncFileMetadata(accessToken, cachedFolderId, cachedFileId).getOrThrow()
             val folderId = existing?.folderId ?: ensureSyncFolder(accessToken, cachedFolderId).getOrThrow()
 
             if (existing != null) {
@@ -201,8 +204,9 @@ object GoogleDriveSyncManager {
                     .patch(jsonContent.toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 client.newCall(patchReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Drive upload failed (HTTP ${resp.code}).")
-                    val body = JSONObject(resp.body?.string().orEmpty())
+                    val bodyText = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseHttpError("Drive upload failed", resp.code, bodyText))
+                    val body = JSONObject(bodyText)
                     val modified = WindowsBackupConverter.parseIsoUtcMillis(body.optString("modifiedTime"))
                         ?: System.currentTimeMillis()
                     return@runCatching DriveFileMeta(body.getString("id"), folderId, modified)
@@ -226,8 +230,9 @@ object GoogleDriveSyncManager {
                     .post(multipartBody)
                     .build()
                 client.newCall(createReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Drive file creation failed (HTTP ${resp.code}).")
-                    val body = JSONObject(resp.body?.string().orEmpty())
+                    val bodyText = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseHttpError("Drive file creation failed", resp.code, bodyText))
+                    val body = JSONObject(bodyText)
                     val modified = WindowsBackupConverter.parseIsoUtcMillis(body.optString("modifiedTime"))
                         ?: System.currentTimeMillis()
                     return@runCatching DriveFileMeta(body.getString("id"), folderId, modified)
@@ -249,8 +254,8 @@ object GoogleDriveSyncManager {
                 .header("Authorization", "Bearer $accessToken")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Drive download failed (HTTP ${resp.code}).")
                 val json = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error(parseHttpError("Drive download failed", resp.code, json))
                 if (json.isBlank()) error("Google Drive sync file is empty.")
                 DriveBackupPayload(
                     fileId = meta.fileId,
@@ -281,6 +286,27 @@ object GoogleDriveSyncManager {
                 "Google Drive sign-in was cancelled."
             msg.isNotBlank() -> "Google Drive sign-in failed: $msg"
             else -> "Google Drive sign-in failed."
+        }
+    }
+
+    private fun parseHttpError(prefix: String, code: Int, body: String): String {
+        val parsed = runCatching {
+            val errObj = JSONObject(body).optJSONObject("error")
+            val message = errObj?.optString("message").orEmpty()
+            val firstReason = errObj?.optJSONArray("errors")
+                ?.optJSONObject(0)
+                ?.optString("reason").orEmpty()
+            message to firstReason
+        }.getOrNull()
+        val message = parsed?.first.orEmpty()
+        val reason = parsed?.second.orEmpty()
+        return when {
+            reason == "accessNotConfigured" || "has not been used in project" in message || "is disabled" in message ->
+                "Google Drive API is not enabled in Google Cloud Console for project gen-lang-client-0285051738. Enable it under APIs & Services → Library."
+            code == 401 ->
+                "Google Drive session expired (HTTP 401). Please tap Connect Google Drive again."
+            message.isNotBlank() -> "$prefix (HTTP $code): $message"
+            else -> "$prefix (HTTP $code)."
         }
     }
 }

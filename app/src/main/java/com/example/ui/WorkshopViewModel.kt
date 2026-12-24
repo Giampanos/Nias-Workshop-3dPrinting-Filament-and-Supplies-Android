@@ -81,6 +81,8 @@ data class WorkshopUiState(
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val showUpdateDialog: Boolean = false,
     val isDriveSyncing: Boolean = false,
+    val driveStatusMessage: String? = null,
+    val driveStatusIsError: Boolean = false,
 ) {
     val totalInventoryValue: Double
         get() = filaments.sumOf {
@@ -356,6 +358,7 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     private val updateCheckFlow = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     private val showUpdateDialogFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
+    private val driveStatusFlow = MutableStateFlow<Pair<String?, Boolean>>(null to false)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -379,10 +382,10 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         ) { shopping, history, settings, backups, undo ->
             listOf(shopping, history, settings, backups, undo)
         },
-        combine(updateCheckFlow, showUpdateDialogFlow, driveSyncingFlow) { updateState, showDialog, driveBusy ->
-            Triple(updateState, showDialog, driveBusy)
+        combine(updateCheckFlow, showUpdateDialogFlow, driveSyncingFlow, driveStatusFlow) { updateState, showDialog, driveBusy, driveStatus ->
+            listOf(updateState, showDialog, driveBusy, driveStatus)
         },
-    ) { first, second, updateTriple ->
+    ) { first, second, extra ->
         val dest = first[0] as NavDestination
         val filters = first[1] as FilterState
         @Suppress("UNCHECKED_CAST")
@@ -400,6 +403,11 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         val backups = second[3] as List<LocalBackupMeta>
         @Suppress("UNCHECKED_CAST")
         val undo = second[4] as List<InventorySnapshot>
+        val updateState = extra[0] as UpdateCheckState
+        val showUpdate = extra[1] as Boolean
+        val driveBusy = extra[2] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val driveStatus = extra[3] as Pair<String?, Boolean>
         WorkshopUiState(
             destination = dest,
             filters = filters,
@@ -412,9 +420,11 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
             localBackups = backups,
             canUndo = undo.isNotEmpty(),
             undoLabel = undo.lastOrNull()?.label.orEmpty(),
-            updateCheckState = updateTriple.first,
-            showUpdateDialog = updateTriple.second,
-            isDriveSyncing = updateTriple.third,
+            updateCheckState = updateState,
+            showUpdateDialog = showUpdate,
+            isDriveSyncing = driveBusy,
+            driveStatusMessage = driveStatus.first,
+            driveStatusIsError = driveStatus.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -437,10 +447,19 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
                         driveSyncingFlow.value = false
                         res.onSuccess {
                             refreshLocalBackups()
+                            driveStatusFlow.value = it to false
                             emit(it)
+                        }.onFailure { err ->
+                            val msg = err.message ?: "Google Drive sync failed."
+                            driveStatusFlow.value = msg to true
                         }
                     }
-                    else -> Unit
+                    is DriveAuthResult.Error -> {
+                        driveStatusFlow.value = auth.message to true
+                    }
+                    is DriveAuthResult.NeedsResolution -> {
+                        driveStatusFlow.value = "Tap Sync now to refresh Google Drive sign-in." to false
+                    }
                 }
             }
         }
@@ -888,13 +907,17 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         if (driveSyncingFlow.value) return
         viewModelScope.launch {
             driveSyncingFlow.value = true
+            driveStatusFlow.value = "Syncing with Google Drive..." to false
             val res = repository.smartSyncWithGoogleDrive(accessToken)
             driveSyncingFlow.value = false
             res.onSuccess { msg ->
                 refreshLocalBackups()
+                driveStatusFlow.value = msg to false
                 emit(msg)
             }.onFailure { err ->
-                emit(err.message ?: "Google Drive sync failed.")
+                val msg = err.message ?: "Google Drive sync failed."
+                driveStatusFlow.value = msg to true
+                emit(msg)
             }
         }
     }
@@ -903,12 +926,17 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         if (driveSyncingFlow.value) return
         viewModelScope.launch {
             driveSyncingFlow.value = true
+            driveStatusFlow.value = "Uploading to Google Drive..." to false
             val res = repository.pushToGoogleDrive(accessToken)
             driveSyncingFlow.value = false
             res.onSuccess {
-                emit("Uploaded inventory to Google Drive (Nias Workshop/NiasWorkshop-sync.json).")
+                val msg = "Uploaded inventory to Google Drive (Nias Workshop/NiasWorkshop-sync.json)."
+                driveStatusFlow.value = msg to false
+                emit(msg)
             }.onFailure { err ->
-                emit(err.message ?: "Google Drive upload failed.")
+                val msg = err.message ?: "Google Drive upload failed."
+                driveStatusFlow.value = msg to true
+                emit(msg)
             }
         }
     }
@@ -917,17 +945,26 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         if (driveSyncingFlow.value) return
         viewModelScope.launch {
             driveSyncingFlow.value = true
+            driveStatusFlow.value = "Downloading from Google Drive..." to false
             pushUndo("Load from Google Drive")
             val res = repository.pullFromGoogleDrive(accessToken)
             driveSyncingFlow.value = false
             res.onSuccess { count ->
                 refreshLocalBackups()
-                emit("Loaded $count items from Google Drive.")
+                val msg = "Loaded $count items from Google Drive."
+                driveStatusFlow.value = msg to false
+                emit(msg)
             }.onFailure { err ->
                 undoStack.update { it.dropLast(1) }
-                emit(err.message ?: "Google Drive download failed.")
+                val msg = err.message ?: "Google Drive download failed."
+                driveStatusFlow.value = msg to true
+                emit(msg)
             }
         }
+    }
+
+    fun setDriveStatus(message: String?, isError: Boolean = false) {
+        driveStatusFlow.value = message to isError
     }
 
     fun setGoogleDriveAutoSync(enabled: Boolean) {
@@ -939,6 +976,7 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     fun disconnectGoogleDrive() {
         viewModelScope.launch {
             repository.disconnectGoogleDrive()
+            driveStatusFlow.value = "Disconnected Google Drive." to false
             emit("Disconnected Google Drive.")
         }
     }

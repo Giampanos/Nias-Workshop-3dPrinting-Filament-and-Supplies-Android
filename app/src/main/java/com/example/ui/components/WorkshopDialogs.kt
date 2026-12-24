@@ -1380,6 +1380,8 @@ fun SettingsDialog(
 fun BackupsSyncDialog(
     settings: AppSettings,
     isDriveSyncing: Boolean,
+    driveStatusMessage: String?,
+    driveStatusIsError: Boolean,
     localBackups: List<LocalBackupMeta>,
     onConnectDrive: () -> Unit,
     onDriveSyncNow: () -> Unit,
@@ -1467,6 +1469,29 @@ fun BackupsSyncDialog(
                         WorkshopSecondaryButton("Pull from Drive", onClick = onDrivePull)
                         WorkshopSecondaryButton("Push to Drive", onClick = onDrivePush)
                         WorkshopSecondaryButton("Disconnect", onClick = onDisconnectDrive, isDanger = true)
+                    }
+                }
+                if (!driveStatusMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = if (driveStatusIsError) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        shape = MaterialTheme.shapes.extraSmall,
+                        border = BorderStroke(
+                            1.dp,
+                            if (driveStatusIsError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MintBorder,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = driveStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (driveStatusIsError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(10.dp),
+                        )
                     }
                 }
             }
