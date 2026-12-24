@@ -434,8 +434,23 @@ class WorkshopRepository(
 
     suspend fun setCheckUpdatesOnStart(enabled: Boolean) = settingsStore.setCheckUpdatesOnStart(enabled)
 
+    @Volatile
+    private var cachedDriveAccessToken: String? = null
+
+    fun setDriveAccessToken(token: String?) {
+        cachedDriveAccessToken = token
+    }
+
     suspend fun setSyncFile(uri: String, displayName: String, autoSync: Boolean) =
         settingsStore.setSyncFile(uri, displayName, autoSync)
+
+    suspend fun setGoogleDriveAutoSync(enabled: Boolean) =
+        settingsStore.setGoogleDriveAutoSync(enabled)
+
+    suspend fun disconnectGoogleDrive() {
+        cachedDriveAccessToken = null
+        settingsStore.disconnectGoogleDrive()
+    }
 
     suspend fun buildBackupJson(): String {
         val backup = WorkshopBackup(
@@ -453,9 +468,29 @@ class WorkshopRepository(
         return syncManager.encodeBackup(backup)
     }
 
+    /**
+     * Builds JSON in the exact Windows .NET "NiasWorkshopInventoryBackup" (Version 1 / SchemaVersion 2)
+     * format so Google Drive sync works directly with the Windows desktop app.
+     */
+    suspend fun buildWindowsBackupJson(): String = withContext(Dispatchers.IO) {
+        WindowsBackupConverter.encodeAsWindowsBackup(
+            filaments = dao.getAllFilaments(),
+            resins = dao.getAllResins(),
+            nozzles = dao.getAllNozzles(),
+            shoppingItems = dao.getAllShoppingItems(),
+            historyEvents = dao.getAllHistoryEvents(),
+            exportedAtMillis = System.currentTimeMillis(),
+        )
+    }
+
     suspend fun importBackupJson(json: String): Result<Int> = withContext(Dispatchers.IO) {
-        val backup = syncManager.decodeBackup(json)
-            ?: return@withContext Result.failure(IllegalArgumentException("File is not a valid Nias Workshop JSON backup."))
+        val backup = if (WindowsBackupConverter.isWindowsBackup(json)) {
+            WindowsBackupConverter.decodeWindowsBackup(json)
+        } else {
+            syncManager.decodeBackup(json)
+        } ?: return@withContext Result.failure(
+            IllegalArgumentException("File is not a valid Nias Workshop JSON backup."),
+        )
         saveLocalAutoBackup("pre_import")
         dao.replaceAll(
             filaments = backup.filaments,
@@ -472,6 +507,11 @@ class WorkshopRepository(
                     syncFileName = current.syncFileName,
                     autoSyncToFile = current.autoSyncToFile,
                     lastSyncedAtMillis = System.currentTimeMillis(),
+                    googleDriveEnabled = current.googleDriveEnabled,
+                    googleDriveAutoSync = current.googleDriveAutoSync,
+                    googleDriveFolderId = current.googleDriveFolderId,
+                    googleDriveFileId = current.googleDriveFileId,
+                    googleDriveLastSyncedMillis = current.googleDriveLastSyncedMillis,
                 ),
             )
         }
@@ -512,9 +552,13 @@ class WorkshopRepository(
             ?.sortedByDescending { it.lastModified() }
             ?.map { f ->
                 val count = runCatching {
-                    syncManager.decodeBackup(f.readText())?.let { b ->
-                        b.filaments.size + b.resins.size + b.nozzles.size + b.shoppingItems.size
-                    } ?: 0
+                    val text = f.readText()
+                    val b = if (WindowsBackupConverter.isWindowsBackup(text)) {
+                        WindowsBackupConverter.decodeWindowsBackup(text)
+                    } else {
+                        syncManager.decodeBackup(text)
+                    }
+                    b?.let { it.filaments.size + it.resins.size + it.nozzles.size + it.shoppingItems.size } ?: 0
                 }.getOrDefault(0)
                 LocalBackupMeta(
                     fileName = f.name,
@@ -557,7 +601,7 @@ class WorkshopRepository(
             return Result.failure(IllegalStateException("No sync file linked yet."))
         }
         val uri = Uri.parse(settings.syncFileUri)
-        val json = buildBackupJson()
+        val json = buildWindowsBackupJson()
         val result = writeToUri(uri, json)
         if (result.isSuccess) {
             settingsStore.setLastSynced(System.currentTimeMillis())
@@ -576,13 +620,112 @@ class WorkshopRepository(
         return importBackupJson(text)
     }
 
+    suspend fun pushToGoogleDrive(accessToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        cachedDriveAccessToken = accessToken
+        val settings = settingsStore.getSettings()
+        val json = buildWindowsBackupJson()
+        val uploaded = GoogleDriveSyncManager.uploadBackup(
+            accessToken = accessToken,
+            cachedFolderId = settings.googleDriveFolderId,
+            cachedFileId = settings.googleDriveFileId,
+            jsonContent = json,
+        )
+        uploaded.map { meta ->
+            val now = maxOf(meta.modifiedTimeMillis, System.currentTimeMillis())
+            settingsStore.setGoogleDriveState(
+                enabled = true,
+                folderId = meta.folderId,
+                fileId = meta.fileId,
+                lastSyncedMillis = now,
+            )
+        }
+    }
+
+    suspend fun pullFromGoogleDrive(accessToken: String): Result<Int> = withContext(Dispatchers.IO) {
+        cachedDriveAccessToken = accessToken
+        val settings = settingsStore.getSettings()
+        val payload = GoogleDriveSyncManager.downloadBackup(
+            accessToken = accessToken,
+            cachedFolderId = settings.googleDriveFolderId,
+            cachedFileId = settings.googleDriveFileId,
+        ).getOrElse { return@withContext Result.failure(it) }
+        val importResult = importBackupJson(payload.json)
+        if (importResult.isSuccess) {
+            val syncedAt = maxOf(payload.modifiedTimeMillis, System.currentTimeMillis())
+            settingsStore.setGoogleDriveState(
+                enabled = true,
+                folderId = payload.folderId,
+                fileId = payload.fileId,
+                lastSyncedMillis = syncedAt,
+            )
+        }
+        importResult
+    }
+
+    /**
+     * Compares Google Drive's sync file timestamp against the last sync time:
+     * - If Drive has no file yet -> uploads local inventory as NiasWorkshop-sync.json.
+     * - If Drive is newer than our last sync -> pulls and imports from Drive (saving a local snapshot first).
+     * - Otherwise -> uploads local inventory to keep Drive up to date.
+     */
+    suspend fun smartSyncWithGoogleDrive(accessToken: String): Result<String> = withContext(Dispatchers.IO) {
+        cachedDriveAccessToken = accessToken
+        val settings = settingsStore.getSettings()
+        val metaResult = GoogleDriveSyncManager.findSyncFileMetadata(
+            accessToken = accessToken,
+            cachedFolderId = settings.googleDriveFolderId,
+            cachedFileId = settings.googleDriveFileId,
+        )
+        val meta = metaResult.getOrElse { return@withContext Result.failure(it) }
+        if (meta == null) {
+            return@withContext pushToGoogleDrive(accessToken).map {
+                "Created Nias Workshop/NiasWorkshop-sync.json in Google Drive."
+            }
+        }
+
+        val lastLocalSync = settings.googleDriveLastSyncedMillis
+        val localCount = dao.getAllFilaments().size + dao.getAllResins().size + dao.getAllNozzles().size + dao.getAllShoppingItems().size
+        val driveIsNewer = (lastLocalSync == 0L && localCount == 0) ||
+            meta.modifiedTimeMillis > lastLocalSync + 2000L
+
+        if (driveIsNewer) {
+            pullFromGoogleDrive(accessToken).map { count ->
+                "Synced $count items from Google Drive."
+            }
+        } else {
+            pushToGoogleDrive(accessToken).map {
+                "Uploaded latest inventory to Google Drive."
+            }
+        }
+    }
+
     private suspend fun maybeAutoSync() {
         val settings = settingsStore.getSettings()
         if (settings.autoSyncToFile && settings.syncFileUri.isNotBlank()) {
             runCatching {
-                val json = buildBackupJson()
+                val json = buildWindowsBackupJson()
                 writeToUri(Uri.parse(settings.syncFileUri), json)
                 settingsStore.setLastSynced(System.currentTimeMillis())
+            }
+        }
+        val driveToken = cachedDriveAccessToken
+        if (settings.googleDriveEnabled && settings.googleDriveAutoSync && !driveToken.isNullOrBlank()) {
+            runCatching {
+                val json = buildWindowsBackupJson()
+                val res = GoogleDriveSyncManager.uploadBackup(
+                    accessToken = driveToken,
+                    cachedFolderId = settings.googleDriveFolderId,
+                    cachedFileId = settings.googleDriveFileId,
+                    jsonContent = json,
+                )
+                res.onSuccess { meta ->
+                    settingsStore.setGoogleDriveState(
+                        enabled = true,
+                        folderId = meta.folderId,
+                        fileId = meta.fileId,
+                        lastSyncedMillis = maxOf(meta.modifiedTimeMillis, System.currentTimeMillis()),
+                    )
+                }
             }
         }
     }

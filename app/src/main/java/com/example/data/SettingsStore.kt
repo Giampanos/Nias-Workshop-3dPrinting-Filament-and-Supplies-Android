@@ -28,6 +28,11 @@ class SettingsStore(private val context: Context) {
         val syncFileUri = stringPreferencesKey("sync_file_uri")
         val syncFileName = stringPreferencesKey("sync_file_name")
         val lastSyncedAtMillis = longPreferencesKey("last_synced_at_millis")
+        val googleDriveEnabled = booleanPreferencesKey("google_drive_enabled")
+        val googleDriveAutoSync = booleanPreferencesKey("google_drive_auto_sync")
+        val googleDriveFolderId = stringPreferencesKey("google_drive_folder_id")
+        val googleDriveFileId = stringPreferencesKey("google_drive_file_id")
+        val googleDriveLastSyncedMillis = longPreferencesKey("google_drive_last_synced_millis")
     }
 
     val settingsFlow: Flow<AppSettings> = context.workshopDataStore.data.map { prefs ->
@@ -43,6 +48,11 @@ class SettingsStore(private val context: Context) {
             syncFileUri = prefs[Keys.syncFileUri] ?: "",
             syncFileName = prefs[Keys.syncFileName] ?: "",
             lastSyncedAtMillis = prefs[Keys.lastSyncedAtMillis] ?: 0L,
+            googleDriveEnabled = prefs[Keys.googleDriveEnabled] ?: false,
+            googleDriveAutoSync = prefs[Keys.googleDriveAutoSync] ?: true,
+            googleDriveFolderId = prefs[Keys.googleDriveFolderId] ?: "",
+            googleDriveFileId = prefs[Keys.googleDriveFileId] ?: "",
+            googleDriveLastSyncedMillis = prefs[Keys.googleDriveLastSyncedMillis] ?: 0L,
         )
     }
 
@@ -61,6 +71,11 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.syncFileUri] = settings.syncFileUri
             prefs[Keys.syncFileName] = settings.syncFileName
             prefs[Keys.lastSyncedAtMillis] = settings.lastSyncedAtMillis
+            prefs[Keys.googleDriveEnabled] = settings.googleDriveEnabled
+            prefs[Keys.googleDriveAutoSync] = settings.googleDriveAutoSync
+            prefs[Keys.googleDriveFolderId] = settings.googleDriveFolderId
+            prefs[Keys.googleDriveFileId] = settings.googleDriveFileId
+            prefs[Keys.googleDriveLastSyncedMillis] = settings.googleDriveLastSyncedMillis
         }
     }
 
@@ -81,6 +96,35 @@ class SettingsStore(private val context: Context) {
     suspend fun setLastSynced(timestampMillis: Long) {
         context.workshopDataStore.edit { prefs ->
             prefs[Keys.lastSyncedAtMillis] = timestampMillis
+        }
+    }
+
+    suspend fun setGoogleDriveState(
+        enabled: Boolean,
+        folderId: String,
+        fileId: String,
+        lastSyncedMillis: Long,
+    ) {
+        context.workshopDataStore.edit { prefs ->
+            prefs[Keys.googleDriveEnabled] = enabled
+            prefs[Keys.googleDriveFolderId] = folderId
+            prefs[Keys.googleDriveFileId] = fileId
+            prefs[Keys.googleDriveLastSyncedMillis] = lastSyncedMillis
+        }
+    }
+
+    suspend fun setGoogleDriveAutoSync(enabled: Boolean) {
+        context.workshopDataStore.edit { prefs ->
+            prefs[Keys.googleDriveAutoSync] = enabled
+        }
+    }
+
+    suspend fun disconnectGoogleDrive() {
+        context.workshopDataStore.edit { prefs ->
+            prefs[Keys.googleDriveEnabled] = false
+            prefs[Keys.googleDriveFolderId] = ""
+            prefs[Keys.googleDriveFileId] = ""
+            prefs[Keys.googleDriveLastSyncedMillis] = 0L
         }
     }
 }

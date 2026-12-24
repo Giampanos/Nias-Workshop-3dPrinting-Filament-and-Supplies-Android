@@ -1379,7 +1379,14 @@ fun SettingsDialog(
 @Composable
 fun BackupsSyncDialog(
     settings: AppSettings,
+    isDriveSyncing: Boolean,
     localBackups: List<LocalBackupMeta>,
+    onConnectDrive: () -> Unit,
+    onDriveSyncNow: () -> Unit,
+    onDrivePush: () -> Unit,
+    onDrivePull: () -> Unit,
+    onToggleDriveAutoSync: (Boolean) -> Unit,
+    onDisconnectDrive: () -> Unit,
     onLinkSyncFile: () -> Unit,
     onUnlinkSyncFile: () -> Unit,
     onToggleAutoSync: (Boolean) -> Unit,
@@ -1392,9 +1399,80 @@ fun BackupsSyncDialog(
 ) {
     WorkshopModalShell(
         title = "Backups & File Sync",
-        subtitle = "Sync one portable JSON file between Windows and Android (e.g., via OneDrive, Google Drive, or Syncthing).",
+        subtitle = "Sync directly with Google Drive (no extra apps) or link a single Windows-compatible JSON file.",
         onDismiss = onDismiss,
     ) {
+        Surface(
+            color = MintContainer.copy(alpha = 0.72f),
+            shape = MaterialTheme.shapes.extraSmall,
+            border = BorderStroke(1.dp, MintBorder),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "GOOGLE DRIVE SYNC (WINDOWS + ANDROID)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                if (!settings.googleDriveEnabled) {
+                    Text(
+                        text = "Connect Google Drive once to auto-sync \"Nias Workshop/NiasWorkshop-sync.json\" in the exact Windows .NET backup format—no helper apps needed on Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    MintPrimaryButton(
+                        text = if (isDriveSyncing) "Connecting..." else "Connect Google Drive",
+                        onClick = onConnectDrive,
+                        modifier = Modifier.testTag("drive_connect_button"),
+                    )
+                } else {
+                    Text(
+                        text = if (isDriveSyncing) "Syncing with Google Drive..." else "Connected • Nias Workshop/NiasWorkshop-sync.json",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (settings.googleDriveLastSyncedMillis > 0L) {
+                        Text(
+                            text = "Last synced: ${WorkshopFormat.dateTimeShort(settings.googleDriveLastSyncedMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Auto-sync changes to Google Drive",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Switch(
+                            checked = settings.googleDriveAutoSync,
+                            onCheckedChange = onToggleDriveAutoSync,
+                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MintPrimaryButton(
+                            text = if (isDriveSyncing) "Syncing..." else "Sync now",
+                            onClick = onDriveSyncNow,
+                            modifier = Modifier.testTag("drive_sync_now_button"),
+                        )
+                        WorkshopSecondaryButton("Pull from Drive", onClick = onDrivePull)
+                        WorkshopSecondaryButton("Push to Drive", onClick = onDrivePush)
+                        WorkshopSecondaryButton("Disconnect", onClick = onDisconnectDrive, isDanger = true)
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
         Surface(
             color = MintContainer.copy(alpha = 0.65f),
             shape = MaterialTheme.shapes.extraSmall,

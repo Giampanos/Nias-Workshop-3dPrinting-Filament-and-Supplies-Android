@@ -176,6 +176,11 @@ data class AppSettings(
     val syncFileUri: String = "",
     val syncFileName: String = "",
     val lastSyncedAtMillis: Long = 0L,
+    val googleDriveEnabled: Boolean = false,
+    val googleDriveAutoSync: Boolean = true,
+    val googleDriveFolderId: String = "",
+    val googleDriveFileId: String = "",
+    val googleDriveLastSyncedMillis: Long = 0L,
 )
 
 @JsonClass(generateAdapter = true)

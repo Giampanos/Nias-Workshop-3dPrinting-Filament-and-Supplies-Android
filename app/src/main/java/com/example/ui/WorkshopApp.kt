@@ -1,9 +1,11 @@
 package com.example.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,7 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.DriveAuthResult
 import com.example.data.FilamentEntity
+import com.example.data.GoogleDriveSyncManager
 import com.example.data.NavDestination
 import com.example.data.NozzleEntity
 import com.example.data.ResinCatalog
@@ -156,6 +160,48 @@ fun WorkshopApp(
         },
     ) { uri ->
         if (uri != null) viewModel.linkSyncFile(context, uri, autoSync = true)
+    }
+
+    var pendingDriveAction by remember { mutableStateOf("sync") }
+
+    val dispatchDriveToken: (String, String) -> Unit = { action, token ->
+        when (action) {
+            "push" -> viewModel.pushToGoogleDrive(token)
+            "pull" -> viewModel.pullFromGoogleDrive(token)
+            else -> viewModel.performDriveSmartSync(token)
+        }
+    }
+
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val activity = context as? Activity
+        if (result.resultCode == Activity.RESULT_OK && activity != null) {
+            when (val extracted = GoogleDriveSyncManager.extractTokenFromIntent(activity, result.data)) {
+                is DriveAuthResult.Token -> dispatchDriveToken(pendingDriveAction, extracted.accessToken)
+                is DriveAuthResult.Error -> viewModel.emitMessage(extracted.message)
+                is DriveAuthResult.NeedsResolution -> viewModel.emitMessage("Additional Google permission required.")
+            }
+        } else {
+            viewModel.emitMessage("Google Drive sign-in cancelled.")
+        }
+    }
+
+    val runDriveAction: (String) -> Unit = { action ->
+        pendingDriveAction = action
+        scope.launch {
+            when (val auth = GoogleDriveSyncManager.authorize(context)) {
+                is DriveAuthResult.Token -> dispatchDriveToken(action, auth.accessToken)
+                is DriveAuthResult.NeedsResolution -> {
+                    runCatching {
+                        driveAuthLauncher.launch(IntentSenderRequest.Builder(auth.pendingIntent).build())
+                    }.onFailure { err ->
+                        viewModel.emitMessage("Could not open Google sign-in: ${err.message ?: "unknown error"}")
+                    }
+                }
+                is DriveAuthResult.Error -> viewModel.emitMessage(auth.message)
+            }
+        }
     }
 
     val launchExport: (String, PendingExportAction) -> Unit = { suggestedName, action ->
@@ -613,7 +659,14 @@ fun WorkshopApp(
     if (showBackupsDialog) {
         BackupsSyncDialog(
             settings = state.settings,
+            isDriveSyncing = state.isDriveSyncing,
             localBackups = state.localBackups,
+            onConnectDrive = { runDriveAction("sync") },
+            onDriveSyncNow = { runDriveAction("sync") },
+            onDrivePush = { runDriveAction("push") },
+            onDrivePull = { runDriveAction("pull") },
+            onToggleDriveAutoSync = { viewModel.setGoogleDriveAutoSync(it) },
+            onDisconnectDrive = { viewModel.disconnectGoogleDrive() },
             onLinkSyncFile = { linkSyncFileLauncher.launch(arrayOf("application/json", "*/*")) },
             onUnlinkSyncFile = { viewModel.unlinkSyncFile() },
             onToggleAutoSync = { viewModel.setAutoSync(it) },
